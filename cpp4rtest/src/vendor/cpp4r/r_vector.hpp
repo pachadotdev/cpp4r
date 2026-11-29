@@ -105,8 +105,10 @@ inline std::vector<std::string> translate_names_to_vector(SEXP names) {
 // r_string objects.
 inline ptrdiff_t find_name_pos_cached(const std::vector<std::string>& names,
                                       const r_string& key) {
+  if (names.empty()) return -1;
+  const std::string key_string = static_cast<std::string>(key);
   for (ptrdiff_t i = 0; i < static_cast<ptrdiff_t>(names.size()); ++i) {
-    if (names[i] == static_cast<std::string>(key)) return i;
+    if (names[i] == key_string) return i;
   }
   return -1;
 }

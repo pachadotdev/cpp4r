@@ -661,6 +661,27 @@ extern "C" SEXP _cpp4rtest_sum_int_accumulate_(SEXP x) {
   END_CPP4R
 }
 // test-helpers.h
+SEXP initializer_lists_(bool flag);
+extern "C" SEXP _cpp4rtest_initializer_lists_(SEXP flag) {
+  BEGIN_CPP4R
+    return cpp4r::as_sexp(initializer_lists_(cpp4r::as_cpp<cpp4r::decay_t<bool>>(flag)));
+  END_CPP4R
+}
+// test-helpers.h
+std::string translated_c_string_(SEXP input);
+extern "C" SEXP _cpp4rtest_translated_c_string_(SEXP input) {
+  BEGIN_CPP4R
+    return cpp4r::as_sexp(translated_c_string_(cpp4r::as_cpp<cpp4r::decay_t<SEXP>>(input)));
+  END_CPP4R
+}
+// test-helpers.h
+SEXP cached_name_positions_(SEXP names, SEXP key);
+extern "C" SEXP _cpp4rtest_cached_name_positions_(SEXP names, SEXP key) {
+  BEGIN_CPP4R
+    return cpp4r::as_sexp(cached_name_positions_(cpp4r::as_cpp<cpp4r::decay_t<SEXP>>(names), cpp4r::as_cpp<cpp4r::decay_t<SEXP>>(key)));
+  END_CPP4R
+}
+// test-helpers.h
 writable::integers add_int_vec_(integers x, int value);
 extern "C" SEXP _cpp4rtest_add_int_vec_(SEXP x, SEXP value) {
   BEGIN_CPP4R
@@ -916,6 +937,9 @@ static const R_CallMethodDef CallEntries[] = {
     {"_cpp4rtest_sum_int_sexp_for_", (DL_FUNC) &_cpp4rtest_sum_int_sexp_for_, 1},
     {"_cpp4rtest_sum_int_foreach_", (DL_FUNC) &_cpp4rtest_sum_int_foreach_, 1},
     {"_cpp4rtest_sum_int_accumulate_", (DL_FUNC) &_cpp4rtest_sum_int_accumulate_, 1},
+    {"_cpp4rtest_initializer_lists_", (DL_FUNC) &_cpp4rtest_initializer_lists_, 1},
+    {"_cpp4rtest_translated_c_string_", (DL_FUNC) &_cpp4rtest_translated_c_string_, 1},
+    {"_cpp4rtest_cached_name_positions_", (DL_FUNC) &_cpp4rtest_cached_name_positions_, 2},
     {"_cpp4rtest_add_int_vec_", (DL_FUNC) &_cpp4rtest_add_int_vec_, 2},
     {"_cpp4rtest_as_integers_", (DL_FUNC) &_cpp4rtest_as_integers_, 1},
     {"_cpp4rtest_negate_logical_", (DL_FUNC) &_cpp4rtest_negate_logical_, 1},

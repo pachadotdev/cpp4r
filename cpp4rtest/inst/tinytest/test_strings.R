@@ -25,3 +25,12 @@ local({
   expect_equal(res1, res2)
   expect_equal(res1, res3)
 })
+
+local({
+  latin1 <- rawToChar(as.raw(c(0x63, 0x61, 0x66, 0xe9)))
+  Encoding(latin1) <- "latin1"
+  env <- new.env()
+  env$value <- latin1
+  expect_equal(env_get_str_(env, "value"), enc2utf8(latin1))
+  expect_equal(cpp4rtest:::translated_c_string_(latin1), enc2utf8(latin1))
+})
