@@ -1,3 +1,7 @@
+# cpp4r 1.3.2
+
+* Avoids some temporaries with R strings and vectors.
+
 # cpp4r 1.3.1
 
 * Re-licensed as MIT.
