@@ -1,3 +1,11 @@
+# cpp4r 1.3.2
+
+* Avoids some temporaries with R strings and vectors.
+
+# cpp4r 1.3.1
+
+* Re-licensed as MIT.
+
 # cpp4r 1.3.0
 
 * Allows a header only codebase. The previous versions required one or more .cpp files

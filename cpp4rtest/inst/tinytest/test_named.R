@@ -46,3 +46,13 @@ local({
   expect_equal(find_name_pos_(x, "beta"), 2L)
   expect_equal(find_name_pos_(x, "delta"), -1L)
 })
+
+local({
+  lookup <- cpp4rtest:::cached_name_positions_
+  expect_equal(lookup(c("alpha", "beta", "beta"), "beta"), c(1L, 1L))
+  expect_equal(lookup(c("alpha", "beta"), "missing"), c(-1L, -1L))
+  expect_equal(lookup(character(), "missing"), c(-1L, -1L))
+  latin1 <- rawToChar(as.raw(c(0x63, 0x61, 0x66, 0xe9)))
+  Encoding(latin1) <- "latin1"
+  expect_equal(lookup(c("alpha", latin1), enc2utf8(latin1)), c(1L, 1L))
+})

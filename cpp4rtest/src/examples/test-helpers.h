@@ -9,6 +9,32 @@
 
 using namespace cpp4r;
 
+[[cpp4r::register]] SEXP initializer_lists_(bool flag) {
+  writable::list result(5);
+  result[0] = as_sexp({1, 2, 3});
+  result[1] = as_sexp({1.5, 2.5});
+  const std::initializer_list<bool> logicals = {flag, !flag};
+  result[2] = as_sexp(logicals);
+  result[3] = as_sexp({"first", "second"});
+  result[4] = as_sexp(std::initializer_list<int>{});
+  return result;
+}
+
+[[cpp4r::register]] std::string translated_c_string_(SEXP input) {
+  return std::string(as_cpp<const char*>(input));
+}
+
+[[cpp4r::register]] SEXP cached_name_positions_(SEXP names, SEXP key) {
+  std::vector<std::string> cache = translate_names_to_vector(names);
+  r_string name(STRING_ELT(key, 0));
+  writable::doubles values(static_cast<R_xlen_t>(cache.size()));
+  doubles readonly(values);
+  auto found = readonly.find(cache, name);
+  return as_sexp(
+      {static_cast<int>(find_name_pos_cached(cache, name)),
+       found == readonly.end() ? -1 : static_cast<int>(found - readonly.begin())});
+}
+
 /* roxygen
 @title Add Integer Value to Integer Vector
 @description Test suite

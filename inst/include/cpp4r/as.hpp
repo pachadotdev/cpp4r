@@ -218,14 +218,9 @@ template <typename T>
 enable_if_c_string<T, T> as_cpp(SEXP from) {
   if (Rf_isString(from)) {
     if (Rf_xlength(from) == 1) {
-      void* vmax = vmaxget();
-
-      const char* result =
-          unwind_protect([&] { return Rf_translateCharUTF8(STRING_ELT(from, 0)); });
-
-      vmaxset(vmax);
-
-      return {result};
+      // The returned pointer may use R's transient storage. It remains valid only
+      // until that storage is reset by R or by a subsequent R API call.
+      return unwind_protect([&] { return Rf_translateCharUTF8(STRING_ELT(from, 0)); });
     }
   }
 
@@ -234,7 +229,15 @@ enable_if_c_string<T, T> as_cpp(SEXP from) {
 
 template <typename T>
 enable_if_std_string<T, T> as_cpp(SEXP from) {
-  return {as_cpp<const char*>(from)};
+  void* vmax = vmaxget();
+  try {
+    std::string result(as_cpp<const char*>(from));
+    vmaxset(vmax);
+    return result;
+  } catch (...) {
+    vmaxset(vmax);
+    throw;
+  }
 }
 
 // Temporary workaround for compatibility with cpp4r 0.1.0
@@ -303,7 +306,7 @@ enable_if_integral<T, SEXP> as_sexp(const Container& from) {
 }
 
 inline SEXP as_sexp(std::initializer_list<int> from) {
-  return as_sexp(std::vector<int>(from));
+  return as_sexp<std::initializer_list<int>>(from);
 }
 
 template <typename Container, typename T = typename Container::value_type,
@@ -322,7 +325,7 @@ enable_if_floating_point<T, SEXP> as_sexp(const Container& from) {
 }
 
 inline SEXP as_sexp(std::initializer_list<double> from) {
-  return as_sexp(std::vector<double>(from));
+  return as_sexp<std::initializer_list<double>>(from);
 }
 
 template <typename Container, typename T = typename Container::value_type,
@@ -341,7 +344,12 @@ enable_if_bool<T, SEXP> as_sexp(const Container& from) {
 }
 
 inline SEXP as_sexp(std::initializer_list<bool> from) {
-  return as_sexp(std::vector<bool>(from));
+  SEXP data = safe[Rf_allocVector](LGLSXP, from.size());
+  int* out = LOGICAL(data);
+  for (bool value : from) {
+    *out++ = value;
+  }
+  return data;
 }
 
 namespace detail {
@@ -383,7 +391,7 @@ enable_if_c_string<T, SEXP> as_sexp(const Container& from) {
 }
 
 inline SEXP as_sexp(std::initializer_list<const char*> from) {
-  return as_sexp(std::vector<const char*>(from));
+  return as_sexp<std::initializer_list<const char*>>(from);
 }
 
 template <typename T, typename = disable_if_r_string<T>>

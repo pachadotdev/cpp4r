@@ -548,8 +548,10 @@ inline typename r_vector<T>::const_iterator r_vector<T>::find(
 template <typename T>
 inline typename r_vector<T>::const_iterator r_vector<T>::find(
     const std::vector<std::string>& names_cache, const r_string& name) const {
+  if (names_cache.empty()) return end();
+  const std::string name_string = static_cast<std::string>(name);
   for (R_xlen_t pos = 0; pos < static_cast<R_xlen_t>(names_cache.size()); ++pos) {
-    if (names_cache[pos] == static_cast<std::string>(name)) {
+    if (names_cache[pos] == name_string) {
       return begin() + pos;
     }
   }

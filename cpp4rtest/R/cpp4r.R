@@ -741,6 +741,18 @@ sum_int_accumulate_ <- function(x) {
 	.Call(`_cpp4rtest_sum_int_accumulate_`, x)
 }
 
+initializer_lists_ <- function(flag) {
+	.Call(`_cpp4rtest_initializer_lists_`, flag)
+}
+
+translated_c_string_ <- function(input) {
+	.Call(`_cpp4rtest_translated_c_string_`, input)
+}
+
+cached_name_positions_ <- function(names, key) {
+	.Call(`_cpp4rtest_cached_name_positions_`, names, key)
+}
+
 #' @title Add Integer Value to Integer Vector
 #' @description Test suite
 #' @param x vector of integer numbers (R)
