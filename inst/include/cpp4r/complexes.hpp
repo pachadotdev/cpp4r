@@ -83,18 +83,15 @@ inline complexes as_complexes(SEXP x) {
   if (type == INTSXP) {
     R_xlen_t len = Rf_xlength(x);
     writable::complexes ret(len);
-    const int* CPP4R_RESTRICT src = INTEGER(x);
     Rcomplex* CPP4R_RESTRICT dst = COMPLEX(ret.data());
-
-    for (R_xlen_t i = 0; i < len; ++i) {
-      if (src[i] == NA_INTEGER) {
-        dst[i].r = NA_REAL;
-        dst[i].i = NA_REAL;
-      } else {
-        dst[i].r = static_cast<double>(src[i]);
-        dst[i].i = 0.0;
+    auto convert = [dst](const int* src, R_xlen_t offset, R_xlen_t n) {
+      for (R_xlen_t i = 0; i < n; ++i) {
+        dst[offset + i] = src[i] == NA_INTEGER
+                              ? Rcomplex{NA_REAL, NA_REAL}
+                              : Rcomplex{static_cast<double>(src[i]), 0.0};
       }
-    }
+    };
+    detail::convert_regions(x, len, INTEGER_OR_NULL(x), INTEGER_GET_REGION, convert);
     return ret;
   }
 
@@ -118,26 +115,6 @@ inline std::complex<T>& operator+=(std::complex<T>& lhs, const cpp4r::r_complex&
   lhs.imag(lhs.imag() + rhs.imag());
   return lhs;
 }
-
-namespace writable {
-
-template <>
-inline r_vector<r_complex>::r_vector(std::initializer_list<r_complex> il)
-    : cpp4r::r_vector<r_complex>(safe[Rf_allocVector](CPLXSXP, il.size())),
-      capacity_(il.size()) {
-  auto it = il.begin();
-  if (data_p_ != nullptr) {
-    for (R_xlen_t i = 0; i < capacity_; ++i, ++it) {
-      data_p_[i] = static_cast<underlying_type>(*it);
-    }
-  } else {
-    for (R_xlen_t i = 0; i < capacity_; ++i, ++it) {
-      set_elt(data_, i, static_cast<underlying_type>(*it));
-    }
-  }
-}
-
-}  // namespace writable
 
 template <>
 inline bool operator==(const r_vector<r_complex>& lhs,

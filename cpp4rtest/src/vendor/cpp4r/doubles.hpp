@@ -95,62 +95,24 @@ inline doubles as_doubles(SEXP x) {
     R_xlen_t len = Rf_xlength(x);
     writable::doubles ret(len);
     double* CPP4R_RESTRICT dst = REAL(ret.data());
-    // R's allocator guarantees alignment; communicate this to the compiler
-    // so it can emit aligned SIMD loads/stores on the destination.
-    dst = CPP4R_ASSUME_ALIGNED(dst, 8);
-    CPP4R_ASSUME(len >= 0);
-    CPP4R_ASSUME(dst != nullptr);
-
-    const bool is_alt = ALTREP(x);
-    const int* CPP4R_RESTRICT src = nullptr;
-    if (!is_alt) {
-      src = (type == INTSXP) ? INTEGER(x) : LOGICAL(x);
-      src = CPP4R_ASSUME_ALIGNED(src, 4);
-    }
-
-    // Fast path: when R guarantees no NAs we can do a branchless cast that
-    // auto-vectorizes (the per-element NA test otherwise inhibits SIMD).
-    const int no_na = (type == INTSXP) ? INTEGER_NO_NA(x) : LOGICAL_NO_NA(x);
-    const int na_val = (type == INTSXP) ? NA_INTEGER : NA_LOGICAL;
-
-    if (!is_alt) {
+    const bool integer = type == INTSXP;
+    const bool no_na = integer ? INTEGER_NO_NA(x) : LOGICAL_NO_NA(x);
+    auto convert = [dst, no_na](const int* src, R_xlen_t offset, R_xlen_t n) {
       if (no_na) {
         CPP4R_VECTORIZE
-        for (R_xlen_t i = 0; i < len; ++i) {
-          dst[i] = static_cast<double>(src[i]);
+        for (R_xlen_t i = 0; i < n; ++i) {
+          dst[offset + i] = static_cast<double>(src[i]);
         }
       } else {
-        for (R_xlen_t i = 0; i < len; ++i) {
-          dst[i] = (src[i] == na_val) ? NA_REAL : static_cast<double>(src[i]);
+        for (R_xlen_t i = 0; i < n; ++i) {
+          dst[offset + i] = src[i] == NA_INTEGER ? NA_REAL : static_cast<double>(src[i]);
         }
       }
-      return ret;
-    }
-
-    // ALTREP source: read in stack-sized chunks via *_GET_REGION so the ALTREP
-    // class can serve runs analytically (e.g. compact integer ranges) without
-    // materializing the whole vector.
-    constexpr R_xlen_t kChunk = 1024;
-    int buf[kChunk];
-    R_xlen_t i = 0;
-    while (i < len) {
-      const R_xlen_t n = (len - i < kChunk) ? (len - i) : kChunk;
-      if (type == INTSXP) {
-        INTEGER_GET_REGION(x, i, n, buf);
-      } else {
-        LOGICAL_GET_REGION(x, i, n, buf);
-      }
-      if (no_na) {
-        CPP4R_VECTORIZE
-        for (R_xlen_t k = 0; k < n; ++k) {
-          dst[i + k] = static_cast<double>(buf[k]);
-        }
-      } else {
-        for (R_xlen_t k = 0; k < n; ++k) {
-          dst[i + k] = (buf[k] == na_val) ? NA_REAL : static_cast<double>(buf[k]);
-        }
-      }
-      i += n;
+    };
+    if (integer) {
+      detail::convert_regions(x, len, INTEGER_OR_NULL(x), INTEGER_GET_REGION, convert);
+    } else {
+      detail::convert_regions(x, len, LOGICAL_OR_NULL(x), LOGICAL_GET_REGION, convert);
     }
     return ret;
   }

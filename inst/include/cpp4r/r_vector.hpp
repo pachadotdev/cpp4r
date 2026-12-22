@@ -10,12 +10,30 @@ namespace cpp4r {
 
 // Helper conversion functions
 
-// Ensure that C is not constructible from SEXP, and neither C nor T is a std::string
+namespace detail {
+template <typename T>
+struct r_element_mapping {
+  static constexpr bool enabled = false;
+};
+
+template <>
+struct r_element_mapping<std::string> {
+  static constexpr bool enabled = true;
+  using type = r_string;
+};
+
+template <>
+struct r_element_mapping<std::complex<double>> {
+  static constexpr bool enabled = true;
+  using type = r_complex;
+};
+}  // namespace detail
+
 template <typename C, typename T = typename std::decay<C>::type::value_type>
 typename std::enable_if<
     !std::is_constructible<C, SEXP>::value &&
         !std::is_same<typename std::decay<C>::type, std::string>::value &&
-        !std::is_same<typename std::decay<T>::type, std::string>::value,
+        !detail::r_element_mapping<typename std::decay<T>::type>::enabled,
     C>::type
 as_cpp(SEXP from) {
   auto obj = cpp4r::r_vector<T>(from);
@@ -23,6 +41,25 @@ as_cpp(SEXP from) {
 }
 
 namespace detail {
+// Read contiguous inputs directly and stream lazy ALTREP inputs in bounded chunks.
+template <typename T, typename Region, typename Convert>
+inline void convert_regions(SEXP x, R_xlen_t len, const T* src, Region get_region,
+                            Convert convert) {
+  if (src != nullptr) {
+    convert(src, 0, len);
+    return;
+  }
+
+  constexpr R_xlen_t chunk = 4096 / sizeof(T);
+  T buf[chunk];
+  for (R_xlen_t i = 0; i < len;) {
+    const R_xlen_t n = get_region(x, i, std::min(chunk, len - i), buf);
+    if (n <= 0) throw std::runtime_error("Could not read vector region");
+    convert(buf, i, n);
+    i += n;
+  }
+}
+
 // SFINAE check for reserve method
 template <typename T>
 class has_reserve {
@@ -46,17 +83,20 @@ typename std::enable_if<!has_reserve<C>::value>::type try_reserve(C&, size_t) {
 }
 }  // namespace detail
 
-// TODO: could we make this generalize outside of std::string?
 template <typename C, typename T = typename std::decay<C>::type::value_type>
-// typename T = typename C::value_type>
-is_vector_of_strings<C, T> as_cpp(SEXP from) {
-  auto obj = cpp4r::r_vector<cpp4r::r_string>(from);
+typename std::enable_if<
+    !std::is_constructible<C, SEXP>::value &&
+        detail::r_element_mapping<typename std::decay<T>::type>::enabled,
+    typename std::decay<C>::type>::type
+as_cpp(SEXP from) {
+  using element_type =
+      typename detail::r_element_mapping<typename std::decay<T>::type>::type;
+  auto obj = cpp4r::r_vector<element_type>(from);
   typename std::decay<C>::type res;
   detail::try_reserve(res, obj.size());
   auto it = obj.begin();
   while (it != obj.end()) {
-    r_string s = *it;
-    res.emplace_back(static_cast<std::string>(s));
+    res.emplace_back(static_cast<T>(*it));
     ++it;
   }
   return res;

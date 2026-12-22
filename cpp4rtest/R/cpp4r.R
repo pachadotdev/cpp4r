@@ -741,6 +741,18 @@ sum_int_accumulate_ <- function(x) {
 	.Call(`_cpp4rtest_sum_int_accumulate_`, x)
 }
 
+roundtrip_cpp_strings_ <- function(input) {
+	.Call(`_cpp4rtest_roundtrip_cpp_strings_`, input)
+}
+
+roundtrip_cpp_complexes_ <- function(input) {
+	.Call(`_cpp4rtest_roundtrip_cpp_complexes_`, input)
+}
+
+roundtrip_cpp_integers_ <- function(input) {
+	.Call(`_cpp4rtest_roundtrip_cpp_integers_`, input)
+}
+
 initializer_lists_ <- function(flag) {
 	.Call(`_cpp4rtest_initializer_lists_`, flag)
 }

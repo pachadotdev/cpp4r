@@ -661,6 +661,27 @@ extern "C" SEXP _cpp4rtest_sum_int_accumulate_(SEXP x) {
   END_CPP4R
 }
 // test-helpers.h
+SEXP roundtrip_cpp_strings_(SEXP input);
+extern "C" SEXP _cpp4rtest_roundtrip_cpp_strings_(SEXP input) {
+  BEGIN_CPP4R
+    return cpp4r::as_sexp(roundtrip_cpp_strings_(cpp4r::as_cpp<cpp4r::decay_t<SEXP>>(input)));
+  END_CPP4R
+}
+// test-helpers.h
+SEXP roundtrip_cpp_complexes_(SEXP input);
+extern "C" SEXP _cpp4rtest_roundtrip_cpp_complexes_(SEXP input) {
+  BEGIN_CPP4R
+    return cpp4r::as_sexp(roundtrip_cpp_complexes_(cpp4r::as_cpp<cpp4r::decay_t<SEXP>>(input)));
+  END_CPP4R
+}
+// test-helpers.h
+SEXP roundtrip_cpp_integers_(SEXP input);
+extern "C" SEXP _cpp4rtest_roundtrip_cpp_integers_(SEXP input) {
+  BEGIN_CPP4R
+    return cpp4r::as_sexp(roundtrip_cpp_integers_(cpp4r::as_cpp<cpp4r::decay_t<SEXP>>(input)));
+  END_CPP4R
+}
+// test-helpers.h
 SEXP initializer_lists_(bool flag);
 extern "C" SEXP _cpp4rtest_initializer_lists_(SEXP flag) {
   BEGIN_CPP4R
@@ -937,6 +958,9 @@ static const R_CallMethodDef CallEntries[] = {
     {"_cpp4rtest_sum_int_sexp_for_", (DL_FUNC) &_cpp4rtest_sum_int_sexp_for_, 1},
     {"_cpp4rtest_sum_int_foreach_", (DL_FUNC) &_cpp4rtest_sum_int_foreach_, 1},
     {"_cpp4rtest_sum_int_accumulate_", (DL_FUNC) &_cpp4rtest_sum_int_accumulate_, 1},
+    {"_cpp4rtest_roundtrip_cpp_strings_", (DL_FUNC) &_cpp4rtest_roundtrip_cpp_strings_, 1},
+    {"_cpp4rtest_roundtrip_cpp_complexes_", (DL_FUNC) &_cpp4rtest_roundtrip_cpp_complexes_, 1},
+    {"_cpp4rtest_roundtrip_cpp_integers_", (DL_FUNC) &_cpp4rtest_roundtrip_cpp_integers_, 1},
     {"_cpp4rtest_initializer_lists_", (DL_FUNC) &_cpp4rtest_initializer_lists_, 1},
     {"_cpp4rtest_translated_c_string_", (DL_FUNC) &_cpp4rtest_translated_c_string_, 1},
     {"_cpp4rtest_cached_name_positions_", (DL_FUNC) &_cpp4rtest_cached_name_positions_, 2},

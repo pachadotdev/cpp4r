@@ -1,37 +1,59 @@
-# Run from the repository root with `make regression`. The first run creates a
-# machine-local baseline; use `CPP4R_REGRESSION_UPDATE=1 make regression` to
-# replace it deliberately. Results and baseline times are in seconds per call.
+# `make regression` remeasures the headers from the commit that last updated
+# baseline.csv. Set CPP4R_REGRESSION_REF to compare with another Git revision.
+# CPP4R_REGRESSION_UPDATE=1 saves a new baseline; commit it with its headers.
 
 local({
   work <- tempfile("cpp4r-regression-")
   dir.create(work)
   on.exit(unlink(work, recursive = TRUE))
 
+  results_file <- "regression/results.csv"
+  baseline_file <- "regression/baseline.csv"
+  update <- !file.exists(baseline_file) ||
+    identical(Sys.getenv("CPP4R_REGRESSION_UPDATE"), "1")
+  sources <- c(current = "inst/include")
+  if (!update) {
+    ref <- Sys.getenv("CPP4R_REGRESSION_REF")
+    if (!nzchar(ref)) {
+      ref <- system2("git", c("log", "-1", "--format=%H", "--", baseline_file),
+                     stdout = TRUE)
+    }
+    if (length(ref) != 1L || !nzchar(ref) || startsWith(ref, "-")) {
+      stop("Set CPP4R_REGRESSION_REF to a baseline Git revision")
+    }
+    message("Remeasuring baseline headers from ", ref)
+    archive <- file.path(work, "headers.tar")
+    if (system2("git", c("archive", "--format=tar", shQuote(ref), "inst/include"),
+                stdout = archive) != 0L) {
+      stop("Could not extract baseline headers")
+    }
+    utils::untar(archive, exdir = work)
+    sources["baseline"] <- file.path(work, "inst/include")
+  }
+
   package <- file.path(work, "cpp4rtest")
-  lib <- file.path(work, "library")
-  dir.create(lib)
   if (!file.copy("cpp4rtest", work, recursive = TRUE)) {
     stop("Could not copy cpp4rtest")
   }
+  libs <- file.path(work, names(sources))
+  for (i in seq_along(sources)) {
+    dir.create(libs[i])
+    vendor <- file.path(package, "src", "vendor")
+    unlink(vendor, recursive = TRUE)
+    dir.create(vendor)
+    headers <- list.files(sources[i], full.names = TRUE)
+    if (!length(headers) || !all(file.copy(headers, vendor, recursive = TRUE))) {
+      stop("Could not copy cpp4r headers")
+    }
 
-  # The test package normally uses vendored headers, which may be out of date.
-  vendor <- file.path(package, "src", "vendor")
-  unlink(vendor, recursive = TRUE)
-  dir.create(vendor)
-  headers <- list.files("inst/include", full.names = TRUE)
-  if (!all(file.copy(headers, vendor, recursive = TRUE))) {
-    stop("Could not copy cpp4r headers")
+    status <- system2(
+      file.path(R.home("bin"), "R"),
+      c("CMD", "INSTALL", "--preclean", "--no-multiarch",
+        "-l", shQuote(libs[i]), shQuote(package))
+    )
+    if (status != 0L) stop("Could not build cpp4rtest")
   }
 
-  status <- system2(
-    file.path(R.home("bin"), "R"),
-    c("CMD", "INSTALL", "--preclean", "--no-multiarch",
-      "-l", shQuote(lib), shQuote(package))
-  )
-  if (status != 0L) stop("Could not build cpp4rtest")
-  library("cpp4rtest", lib.loc = lib, character.only = TRUE)
-
-  set.seed(123)
   # Input sizes (or repetitions for fixed-work functions) are chosen so that
   # each benchmark call takes roughly 0.1 seconds on the baseline machine.
   input_sizes <- c(
@@ -103,56 +125,88 @@ local({
     )
   }
 
-  iterations <- 10L
-  means <- vapply(names(input_sizes), function(name) {
-    gc()
-    benchmark <- make_benchmark(name, input_sizes[[name]])
-    benchmark()
-    gc()
-    elapsed <- system.time(for (i in seq_len(iterations)) benchmark())[["elapsed"]]
-    message(sprintf("%s: %.3f seconds, %d calls", name, elapsed, iterations))
-    elapsed / iterations
-  }, numeric(1))
-  if (any(!is.finite(means) | means <= 0)) {
-    stop("Benchmark duration is too short to measure reliably")
+  # Keep both versions on the same core where CPU affinity is supported.
+  cpu <- NULL
+  if (Sys.info()[["sysname"]] == "Linux") {
+    cpu <- tail(parallel::mcaffinity(), 1L)
   }
 
-  results <- data.frame(benchmark = names(means), mean_seconds = unname(means),
-                        input_size = unname(input_sizes[names(means)]))
-  results_file <- "regression/results.csv"
-  baseline_file <- "regression/baseline.csv"
-  write.csv(results, results_file, row.names = FALSE)
-  print(results, row.names = FALSE)
+  # Start clean R sessions for each benchmark and each confirmation so heap
+  # size and GC history from previous tests cannot favour one version.
+  sample_batches <- function(name, n, count) {
+    workers <- parallel::makePSOCKcluster(length(libs))
+    on.exit(parallel::stopCluster(workers))
+    for (i in seq_along(libs)) {
+      parallel::clusterCall(workers[i], function(lib, cpu, name, n) {
+        if (length(cpu)) parallel::mcaffinity(cpu)
+        library("cpp4rtest", lib.loc = lib, character.only = TRUE)
+        set.seed(123)
+        benchmark <<- make_benchmark(name, n)
+        benchmark()
+        NULL
+      }, libs[i], cpu, name, n)
+    }
+    measure <- function() {
+      gc()
+      elapsed <- system.time(for (i in 1:3) benchmark(), gcFirst = FALSE)[["elapsed"]]
+      elapsed / 3
+    }
+    times <- matrix(NA_real_, count, length(libs), dimnames = list(NULL, names(sources)))
+    for (batch in seq_len(count)) {
+      order <- seq_along(libs)
+      if (batch %% 2L == 0L) order <- rev(order)
+      for (i in order) {
+        times[batch, i] <- parallel::clusterCall(workers[i], measure)[[1L]]
+      }
+    }
+    if (any(!is.finite(times) | times <= 0)) stop("Invalid benchmark timing")
+    times
+  }
 
-  if (!file.exists(baseline_file) || identical(Sys.getenv("CPP4R_REGRESSION_UPDATE"), "1")) {
+  results <- data.frame(benchmark = names(input_sizes), median_seconds = NA_real_,
+                        input_size = unname(input_sizes))
+  if (!update) {
+    results$baseline_seconds <- NA_real_
+    results$paired_ratio <- NA_real_
+    results$p_value <- 1
+  }
+  for (j in seq_along(input_sizes)) {
+    name <- names(input_sizes)[j]
+    times <- sample_batches(name, input_sizes[[name]], 8L)
+    if (!update) {
+      ratios <- times[, "current"] / times[, "baseline"]
+      if (median(ratios) > 1.05) {
+        # Only pay for confirmation when the first eight pairs suggest a
+        # regression. Test the full 24 pairs against the 5% margin, not zero.
+        times <- rbind(times, sample_batches(name, input_sizes[[name]], 16L))
+        ratios <- times[, "current"] / times[, "baseline"]
+        results$p_value[j] <- binom.test(sum(ratios > 1.05), length(ratios),
+                                         alternative = "greater")$p.value
+      }
+      results$baseline_seconds[j] <- median(times[, "baseline"])
+      results$paired_ratio[j] <- median(ratios)
+    }
+    results$median_seconds[j] <- median(times[, "current"])
+    message(name, ": ", paste(sprintf("%s %.4fs", names(sources), apply(times, 2, median)),
+                              collapse = ", "), " (", nrow(times), " batches)")
+  }
+
+  if (update) {
+    write.csv(results, results_file, row.names = FALSE)
     write.csv(results, baseline_file, row.names = FALSE)
     message("Baseline saved to ", baseline_file)
     return(invisible(NULL))
   }
 
-  baseline <- read.csv(baseline_file, stringsAsFactors = FALSE)
-  if (!identical(names(baseline), names(results)) ||
-      anyDuplicated(baseline$benchmark) ||
-      !setequal(baseline$benchmark, results$benchmark) ||
-      !is.numeric(baseline$mean_seconds) ||
-      any(!is.finite(baseline$mean_seconds) | baseline$mean_seconds <= 0) ||
-      !is.numeric(baseline$input_size) ||
-      any(!is.finite(baseline$input_size) | baseline$input_size <= 0)) {
-    stop("Invalid or incompatible baseline; update it deliberately with ",
-         "CPP4R_REGRESSION_UPDATE=1 make regression")
-  }
-  baseline <- baseline[match(results$benchmark, baseline$benchmark), ]
-  if (!identical(baseline$input_size, results$input_size)) {
-    stop("Benchmark input sizes changed; update the baseline deliberately with ",
-         "CPP4R_REGRESSION_UPDATE=1 make regression")
-  }
-  ratio <- results$mean_seconds / baseline$mean_seconds
-  slower <- which(ratio > 1.05)
+  # Control false alarms across the whole suite, including unscreened tests.
+  results$adjusted_p <- p.adjust(results$p_value, method = "holm")
+  write.csv(results, results_file, row.names = FALSE)
+  slower <- which(results$adjusted_p < 0.05)
   if (length(slower)) {
     stop("Performance regression (>5% slower than baseline): ",
          paste(sprintf("%s (+%.1f%%)", results$benchmark[slower],
-                       100 * (ratio[slower] - 1)), collapse = ", "),
+                       100 * (results$paired_ratio[slower] - 1)), collapse = ", "),
          call. = FALSE)
   }
-  message("No benchmark exceeded the baseline by more than 5%.")
+  message("No consistent performance regression above 5%.")
 })

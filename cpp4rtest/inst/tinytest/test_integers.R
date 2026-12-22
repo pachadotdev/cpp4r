@@ -28,6 +28,15 @@ local({
 expect_error(as_integers_(c(1.5, 2.5, 3.5)))
 
 local({
+  limit <- .Machine$integer.max
+  x <- c(-limit, NA_real_, 0, limit)
+  expect_identical(as_integers_(x), as.integer(x))
+  for (invalid in c(NaN, Inf, -Inf, limit + 1, -limit - 1)) {
+    expect_error(as_integers_(c(x, invalid)), "integer-like")
+  }
+})
+
+local({
   n <- 10000L
   x <- seq_len(n)
   result <- add_int_vec_(x, 1L)

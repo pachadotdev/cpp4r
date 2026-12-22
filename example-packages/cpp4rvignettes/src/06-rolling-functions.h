@@ -1,6 +1,7 @@
 /* roxygen
 @title Cumulative Sum
-@description Returns a vector of doubles containing the cumulative sum of a vector of doubles.
+@description Returns a vector of doubles containing the cumulative sum of a vector of
+doubles.
 @param x doubles (numeric) vector.
 @export
 */
@@ -18,7 +19,8 @@ doubles cumsum_cpp(doubles x) {
 
 /* roxygen
 @title Cumulative Product
-@description Returns a vector of doubles containing the cumulative product of a vector of doubles.
+@description Returns a vector of doubles containing the cumulative product of a vector of
+doubles.
 @param x doubles (numeric) vector.
 @export
 */
@@ -35,7 +37,8 @@ doubles cumsum_cpp(doubles x) {
 
 /* roxygen
 @title Cumulative Product
-@description Returns a vector of doubles containing the minimum and maximum of a vector of doubles.
+@description Returns a vector of doubles containing the minimum and maximum of a vector of
+doubles.
 @param x doubles (numeric) vector.
 @export
 */

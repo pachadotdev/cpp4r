@@ -225,15 +225,7 @@ inline r_vector<T>::r_vector(Iter first, Iter last) : r_vector() {
 
 template <typename T>
 template <typename V, typename W>
-inline r_vector<T>::r_vector(const V& obj) : r_vector() {
-  auto first = obj.begin();
-  auto last = obj.end();
-  reserve(last - first);
-  while (first != last) {
-    push_back(*first);
-    ++first;
-  }
-}
+inline r_vector<T>::r_vector(const V& obj) : r_vector(obj.begin(), obj.end()) {}
 
 template <typename T>
 inline r_vector<T>& r_vector<T>::operator=(const r_vector& rhs) {

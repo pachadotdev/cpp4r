@@ -1,13 +1,14 @@
 /* roxygen
 @title Is Any Element in a Logical Vector "TRUE"
-@description Loop over a vector and returns "true" when a "true" element is found in the sequence.
+@description Loop over a vector and returns "true" when a "true" element is found in the
+sequence.
 @param x logical vector.
 @export
 */
 [[cpp4r::register]]
 bool any_cpp(logicals x) {
   int n = x.size();
-  
+
   for (int i = 0; i < n; ++i) {
     if (x[i]) {
       return true;
@@ -18,8 +19,8 @@ bool any_cpp(logicals x) {
 
 /* roxygen
 @title Which Elements in a Logical Vector are "TRUE"
-@description Loop over a vector and returns the positions that are "true". Returns a vector of
-  integers.
+@description Loop over a vector and returns the positions that are "true". Returns a
+vector of integers.
 @param x logical vector.
 @export
 */
@@ -82,8 +83,7 @@ bool all_cpp_2(logicals x) {
 @param x logical vector.
 @export
 */
-[[cpp4r::register]] bool
-all_cpp_3(logicals x) {
+[[cpp4r::register]] bool all_cpp_3(logicals x) {
   for (bool i : x) {
     if (!i) {
       return false;
@@ -98,7 +98,6 @@ all_cpp_3(logicals x) {
 @param x logical vector.
 @export
 */
-[[cpp4r::register]] bool
-all_cpp_4(logicals x) {
+[[cpp4r::register]] bool all_cpp_4(logicals x) {
   return std::all_of(x.begin(), x.end(), [](bool x) { return x; });
 }

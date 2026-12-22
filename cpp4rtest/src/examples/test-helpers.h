@@ -5,9 +5,38 @@
 
 #include <algorithm>
 #include <cpp4r.hpp>
+#include <list>
 #include <numeric>
 
 using namespace cpp4r;
+
+[[cpp4r::register]] SEXP roundtrip_cpp_strings_(SEXP input) {
+  auto source = as_cpp<strings>(input);
+  auto values = as_cpp<std::list<std::string>>(input);
+  auto vector_values = as_cpp<std::vector<std::string>>(source);
+  if (values.size() != vector_values.size() ||
+      !std::equal(values.begin(), values.end(), vector_values.begin())) {
+    throw std::runtime_error("String container conversions differ");
+  }
+  writable::strings result(static_cast<R_xlen_t>(values.size()));
+  R_xlen_t i = 0;
+  for (const auto& value : values) result[i++] = value;
+  return result;
+}
+
+[[cpp4r::register]] SEXP roundtrip_cpp_complexes_(SEXP input) {
+  auto values = as_cpp<std::vector<std::complex<double>>>(input);
+  writable::complexes result(static_cast<R_xlen_t>(values.size()));
+  for (size_t i = 0; i < values.size(); ++i) result[i] = values[i];
+  return result;
+}
+
+[[cpp4r::register]] SEXP roundtrip_cpp_integers_(SEXP input) {
+  auto values = as_cpp<std::vector<int>>(input);
+  writable::integers result(static_cast<R_xlen_t>(values.size()));
+  for (size_t i = 0; i < values.size(); ++i) result[i] = values[i];
+  return result;
+}
 
 [[cpp4r::register]] SEXP initializer_lists_(bool flag) {
   writable::list result(5);
