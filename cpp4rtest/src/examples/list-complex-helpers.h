@@ -83,10 +83,11 @@ using namespace cpp4r;
 [[cpp4r::register]]
 writable::complexes make_complex_(doubles real, doubles imag) {
   R_xlen_t n = real.size();
+  if (imag.size() != n) throw std::length_error("Complex parts must have equal lengths");
   writable::complexes result(n);
 
   for (R_xlen_t i = 0; i < n; ++i) {
-    result[i] = r_complex(real[i], imag[i]);
+    result[i] = Rcomplex{real[i], imag[i]};
   }
 
   return result;
@@ -101,7 +102,7 @@ writable::complexes make_complex_(doubles real, doubles imag) {
 [[cpp4r::register]] writable::doubles complex_real_(complexes x) {
   writable::doubles result(x.size());
   for (R_xlen_t i = 0; i < x.size(); ++i) {
-    result[i] = x[i].real();
+    result[i] = complex_value_at(x, i).r;
   }
   return result;
 }
@@ -115,7 +116,7 @@ writable::complexes make_complex_(doubles real, doubles imag) {
 [[cpp4r::register]] writable::doubles complex_imag_(complexes x) {
   writable::doubles result(x.size());
   for (R_xlen_t i = 0; i < x.size(); ++i) {
-    result[i] = x[i].imag();
+    result[i] = complex_value_at(x, i).i;
   }
   return result;
 }
@@ -129,9 +130,17 @@ writable::complexes make_complex_(doubles real, doubles imag) {
 [[cpp4r::register]] writable::doubles complex_modulus_(complexes x) {
   writable::doubles result(x.size());
   for (R_xlen_t i = 0; i < x.size(); ++i) {
-    double re = x[i].real();
-    double im = x[i].imag();
-    result[i] = std::sqrt(re * re + im * im);
+    const Rcomplex z = complex_value_at(x, i);
+    result[i] = std::sqrt(z.r * z.r + z.i * z.i);
+  }
+  return result;
+}
+
+static writable::complexes complex_add_scalar(const complexes& x, const complexes& y) {
+  R_xlen_t n = x.size();
+  writable::complexes result(n);
+  for (R_xlen_t i = 0; i < n; ++i) {
+    result[i] = r_complex(x[i].real() + y[i].real(), x[i].imag() + y[i].imag());
   }
   return result;
 }
@@ -146,11 +155,24 @@ writable::complexes make_complex_(doubles real, doubles imag) {
 [[cpp4r::register]]
 writable::complexes complex_add_(complexes x, complexes y) {
   R_xlen_t n = x.size();
+  if (y.size() != n) throw std::length_error("Complex vectors must have equal lengths");
+  if (x.is_altrep() || y.is_altrep()) return complex_add_scalar(x, y);
   writable::complexes result(n);
 
   for (R_xlen_t i = 0; i < n; ++i) {
-    result[i] = r_complex(x[i].real() + y[i].real(), x[i].imag() + y[i].imag());
+    const Rcomplex a = complex_value_at(x, i), b = complex_value_at(y, i);
+    // Keep the scalar path for NA/NaN payload propagation.
+    if (!std::isfinite(a.r) || !std::isfinite(a.i) || !std::isfinite(b.r) ||
+        !std::isfinite(b.i)) {
+      return complex_add_scalar(x, y);
+    }
+    result[i] = Rcomplex{a.r + b.r, a.i + b.i};
   }
 
   return result;
+}
+
+[[cpp4r::register]] std::complex<double> complex_value_at_(complexes x, R_xlen_t i) {
+  const Rcomplex z = complex_value_at(x, i);
+  return {z.r, z.i};
 }

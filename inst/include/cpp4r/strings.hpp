@@ -141,15 +141,26 @@ typedef r_vector<r_string> strings;
 template <typename T>
 inline void r_vector<T>::push_back(const named_arg& value) {
   push_back(value.value());
-  if (Rf_xlength(this->names()) == 0) {
-    cpp4r::writable::strings new_nms(this->capacity_);
-    new_nms[this->length_ - 1] = value.name();
-    this->names() = new_nms;
-  } else {
-    cpp4r::writable::strings nms(this->names());
-    nms[this->length_ - 1] = value.name();
-    this->names() = nms;
-  }
+  unwind_protect([&] {
+    SEXP name = PROTECT(Rf_mkCharCE(value.name(), CE_UTF8));
+    SEXP names = PROTECT(Rf_getAttrib(data_, R_NamesSymbol));
+    const R_xlen_t index = length_ - 1;
+    const R_xlen_t size = Rf_xlength(names);
+
+    // Names can be shared independently of the vector, e.g. after a shallow copy.
+    if (size == capacity_ && !MAYBE_SHARED(data_) && !MAYBE_SHARED(names) &&
+        !is_altrep_ && !ALTREP(names) && Rf_getAttrib(data_, R_DimSymbol) == R_NilValue) {
+      SET_STRING_ELT(names, index, name);
+    } else {
+      SEXP copy = PROTECT(names == R_NilValue ? Rf_allocVector(STRSXP, capacity_)
+                          : size == capacity_ ? Rf_shallow_duplicate(names)
+                                              : resize_names(names, capacity_));
+      SET_STRING_ELT(copy, index, name);
+      Rf_setAttrib(data_, R_NamesSymbol, copy);
+      UNPROTECT(1);
+    }
+    UNPROTECT(2);
+  });
 }
 
 }  // namespace writable

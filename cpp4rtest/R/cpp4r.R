@@ -319,11 +319,19 @@ complex_add_ <- function(x, y) {
 	.Call(`_cpp4rtest_complex_add_`, x, y)
 }
 
+complex_value_at_ <- function(x, i) {
+	.Call(`_cpp4rtest_complex_value_at_`, x, i)
+}
+
 #' @title Create Named List by Pushing Back Elements
 #' @description Test suite
 #' @export
 named_list_push_back_ <- function() {
 	.Call(`_cpp4rtest_named_list_push_back_`)
+}
+
+named_list_shared_names_ <- function() {
+	.Call(`_cpp4rtest_named_list_shared_names_`)
 }
 
 #' @title Create Named List by C-Style Assignment
@@ -579,6 +587,10 @@ grow_strings_manual_ <- function(n, seed) {
 #' @export
 assign_ <- function(n, seed) {
 	.Call(`_cpp4rtest_assign_`, n, seed)
+}
+
+assign_string_inputs_ <- function(x) {
+	.Call(`_cpp4rtest_assign_string_inputs_`, x)
 }
 
 #' @title Sum Double Numbers on 'C++' Side (typed in, double out)

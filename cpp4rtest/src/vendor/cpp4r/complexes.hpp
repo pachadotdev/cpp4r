@@ -29,10 +29,7 @@ inline typename r_vector<r_complex>::underlying_type r_vector<r_complex>::get_el
 
 template <>
 inline typename r_vector<r_complex>::underlying_type* r_vector<r_complex>::get_p(
-    bool is_altrep, SEXP data) {
-  // cpp4r uses `const T*` as the const_iterator type for primitive vectors,
-  // so we must always return a contiguous, materialized pointer here.
-  (void)is_altrep;
+    bool, SEXP data) {
   return COMPLEX(data);
 }
 
@@ -55,6 +52,14 @@ inline bool r_vector<r_complex>::generic_const_iterator::use_buf(bool is_altrep)
 }
 
 typedef r_vector<r_complex> complexes;
+
+// Read a complex element without allocating a scalar R object.
+CPP4R_NODISCARD inline Rcomplex complex_value_at(const complexes& x, R_xlen_t i) {
+  if (i < 0 || i >= x.size()) throw std::out_of_range("Complex index out of bounds");
+  const Rcomplex* values = x.data_ptr();
+  if (CPP4R_LIKELY(values != nullptr)) return values[i];
+  return safe[COMPLEX_ELT](x.data(), i);
+}
 
 namespace writable {
 
@@ -111,8 +116,9 @@ class complex_vector {
 
 template <typename T>
 inline std::complex<T>& operator+=(std::complex<T>& lhs, const cpp4r::r_complex& rhs) {
-  lhs.real(lhs.real() + rhs.real());
-  lhs.imag(lhs.imag() + rhs.imag());
+  const Rcomplex value = rhs;
+  lhs.real(lhs.real() + value.r);
+  lhs.imag(lhs.imag() + value.i);
   return lhs;
 }
 

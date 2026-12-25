@@ -460,6 +460,15 @@ class r_vector : public cpp4r::r_vector<T> {
     underlying_type get() const;
     void set(underlying_type x);
 
+    void assign_string(const char* rhs);
+    void assign_string(char* rhs);
+    void assign_string(const std::string& rhs);
+#if CPP4R_HAS_CXX17
+    void assign_string(std::string_view rhs);
+#endif
+    template <typename U>
+    void assign_string(const U& rhs);
+
 #if !CPP4R_HAS_CXX17
     // C++11/14 fallback helpers for templated operator=
     template <typename U>

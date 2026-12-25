@@ -286,11 +286,25 @@ extern "C" SEXP _cpp4rtest_complex_add_(SEXP x, SEXP y) {
     return cpp4r::as_sexp(complex_add_(cpp4r::as_cpp<cpp4r::decay_t<complexes>>(x), cpp4r::as_cpp<cpp4r::decay_t<complexes>>(y)));
   END_CPP4R
 }
+// list-complex-helpers.h
+std::complex<double> complex_value_at_(complexes x, R_xlen_t i);
+extern "C" SEXP _cpp4rtest_complex_value_at_(SEXP x, SEXP i) {
+  BEGIN_CPP4R
+    return cpp4r::as_sexp(complex_value_at_(cpp4r::as_cpp<cpp4r::decay_t<complexes>>(x), cpp4r::as_cpp<cpp4r::decay_t<R_xlen_t>>(i)));
+  END_CPP4R
+}
 // lists.h
 list named_list_push_back_();
 extern "C" SEXP _cpp4rtest_named_list_push_back_() {
   BEGIN_CPP4R
     return cpp4r::as_sexp(named_list_push_back_());
+  END_CPP4R
+}
+// lists.h
+writable::list named_list_shared_names_();
+extern "C" SEXP _cpp4rtest_named_list_shared_names_() {
+  BEGIN_CPP4R
+    return cpp4r::as_sexp(named_list_shared_names_());
   END_CPP4R
 }
 // lists.h
@@ -518,6 +532,13 @@ cpp4r::strings assign_(size_t n, int seed);
 extern "C" SEXP _cpp4rtest_assign_(SEXP n, SEXP seed) {
   BEGIN_CPP4R
     return cpp4r::as_sexp(assign_(cpp4r::as_cpp<cpp4r::decay_t<size_t>>(n), cpp4r::as_cpp<cpp4r::decay_t<int>>(seed)));
+  END_CPP4R
+}
+// strings.h
+cpp4r::writable::strings assign_string_inputs_(cpp4r::strings x);
+extern "C" SEXP _cpp4rtest_assign_string_inputs_(SEXP x) {
+  BEGIN_CPP4R
+    return cpp4r::as_sexp(assign_string_inputs_(cpp4r::as_cpp<cpp4r::decay_t<cpp4r::strings>>(x)));
   END_CPP4R
 }
 // sum.h
@@ -913,7 +934,9 @@ static const R_CallMethodDef CallEntries[] = {
     {"_cpp4rtest_complex_imag_", (DL_FUNC) &_cpp4rtest_complex_imag_, 1},
     {"_cpp4rtest_complex_modulus_", (DL_FUNC) &_cpp4rtest_complex_modulus_, 1},
     {"_cpp4rtest_complex_add_", (DL_FUNC) &_cpp4rtest_complex_add_, 2},
+    {"_cpp4rtest_complex_value_at_", (DL_FUNC) &_cpp4rtest_complex_value_at_, 2},
     {"_cpp4rtest_named_list_push_back_", (DL_FUNC) &_cpp4rtest_named_list_push_back_, 0},
+    {"_cpp4rtest_named_list_shared_names_", (DL_FUNC) &_cpp4rtest_named_list_shared_names_, 0},
     {"_cpp4rtest_named_list_c_style_", (DL_FUNC) &_cpp4rtest_named_list_c_style_, 0},
     {"_cpp4rtest_ordered_map_to_list_", (DL_FUNC) &_cpp4rtest_ordered_map_to_list_, 1},
     {"_cpp4rtest_unordered_map_to_list_", (DL_FUNC) &_cpp4rtest_unordered_map_to_list_, 1},
@@ -945,6 +968,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_cpp4rtest_grow_strings_", (DL_FUNC) &_cpp4rtest_grow_strings_, 2},
     {"_cpp4rtest_grow_strings_manual_", (DL_FUNC) &_cpp4rtest_grow_strings_manual_, 2},
     {"_cpp4rtest_assign_", (DL_FUNC) &_cpp4rtest_assign_, 2},
+    {"_cpp4rtest_assign_string_inputs_", (DL_FUNC) &_cpp4rtest_assign_string_inputs_, 1},
     {"_cpp4rtest_sum_dbl_for_", (DL_FUNC) &_cpp4rtest_sum_dbl_for_, 1},
     {"_cpp4rtest_sum_dbl_sexp_for_", (DL_FUNC) &_cpp4rtest_sum_dbl_sexp_for_, 1},
     {"_cpp4rtest_sum_dbl_sexp_writable_for_", (DL_FUNC) &_cpp4rtest_sum_dbl_sexp_writable_for_, 1},

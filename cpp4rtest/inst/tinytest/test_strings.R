@@ -34,3 +34,11 @@ local({
   expect_equal(env_get_str_(env, "value"), enc2utf8(latin1))
   expect_equal(cpp4rtest:::translated_c_string_(latin1), enc2utf8(latin1))
 })
+
+local({
+  text <- intToUtf8(c(99L, 97L, 102L, 233L))
+  expected <- c(text, "abc", "literal", "ab", "", NA_character_)
+  result <- cpp4rtest:::assign_string_inputs_(text)
+  expect_identical(result, expected)
+  expect_identical(Encoding(result[[1L]]), "UTF-8")
+})

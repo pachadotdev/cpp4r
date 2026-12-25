@@ -1,5 +1,7 @@
 #pragma once
 
+#include <limits>
+
 #include "cpp4r/r_vector_fwd.hpp"
 
 namespace cpp4r {
@@ -537,17 +539,58 @@ inline typename r_vector<T>::proxy& r_vector<T>::proxy::operator=(const T& rhs) 
 }
 
 template <typename T>
+inline void r_vector<T>::proxy::assign_string(const char* rhs) {
+  unwind_protect([&] {
+    SEXP ch = PROTECT(Rf_mkCharCE(rhs, CE_UTF8));
+    set(ch);
+    UNPROTECT(1);
+  });
+}
+
+template <typename T>
+inline void r_vector<T>::proxy::assign_string(char* rhs) {
+  assign_string(static_cast<const char*>(rhs));
+}
+
+template <typename T>
+inline void r_vector<T>::proxy::assign_string(const std::string& rhs) {
+  assign_string(rhs.c_str());
+}
+
+#if CPP4R_HAS_CXX17
+template <typename T>
+inline void r_vector<T>::proxy::assign_string(std::string_view rhs) {
+  if (rhs.size() > static_cast<size_t>(std::numeric_limits<int>::max())) {
+    throw std::length_error("String is too long for R");
+  }
+  unwind_protect([&] {
+    SEXP ch = PROTECT(Rf_mkCharLenCE(rhs.empty() ? "" : rhs.data(),
+                                    static_cast<int>(rhs.size()), CE_UTF8));
+    set(ch);
+    UNPROTECT(1);
+  });
+}
+#endif
+
+template <typename T>
+template <typename U>
+inline void r_vector<T>::proxy::assign_string(const U& rhs) {
+  const sexp source(as_sexp(rhs));
+  unwind_protect([&] {
+    SEXP s = source;
+    if (TYPEOF(s) == STRSXP && Rf_xlength(s) > 0) s = STRING_ELT(s, 0);
+    SEXP ch = PROTECT(Rf_mkCharCE(Rf_translateCharUTF8(s), CE_UTF8));
+    set(ch);
+    UNPROTECT(1);
+  });
+}
+
+template <typename T>
 template <typename U>
 inline typename r_vector<T>::proxy& r_vector<T>::proxy::operator=(const U& rhs) {
 #if CPP4R_HAS_CXX17
   if constexpr (std::is_same<T, cpp4r::r_string>::value) {
-    // Handle string assignment specially
-    SEXP s = as_sexp(rhs);
-    if (TYPEOF(s) == STRSXP && Rf_xlength(s) > 0) {
-      s = STRING_ELT(s, 0);
-    }
-    SEXP char_sexp = Rf_mkCharCE(Rf_translateCharUTF8(s), CE_UTF8);
-    set(char_sexp);
+    assign_string(rhs);
   } else if constexpr (std::is_same<T, cpp4r::r_complex>::value) {
     if constexpr (std::is_same<decay_t<U>, std::complex<double>>::value) {
       Rcomplex c;
@@ -580,12 +623,7 @@ template <typename T>
 template <typename U>
 inline void r_vector<T>::proxy::proxy_assign_dispatch(const U& rhs, std::true_type,
                                                       std::false_type) {
-  SEXP s = as_sexp(rhs);
-  if (TYPEOF(s) == STRSXP && Rf_xlength(s) > 0) {
-    s = STRING_ELT(s, 0);
-  }
-  SEXP char_sexp = Rf_mkCharCE(Rf_translateCharUTF8(s), CE_UTF8);
-  set(char_sexp);
+  assign_string(rhs);
 }
 
 // Dispatch for r_complex type
@@ -820,9 +858,12 @@ inline SEXP r_vector<T>::reserve_data(SEXP x, bool is_altrep, R_xlen_t size) {
   SEXP names = PROTECT(Rf_getAttrib(x, R_NamesSymbol));
   if (names != R_NilValue) {
     if (Rf_xlength(names) != size) {
-      names = resize_names(names, size);
+      SEXP resized = PROTECT(resize_names(names, size));
+      Rf_setAttrib(out, R_NamesSymbol, resized);
+      UNPROTECT(1);
+    } else {
+      Rf_setAttrib(out, R_NamesSymbol, names);
     }
-    Rf_setAttrib(out, R_NamesSymbol, names);
   }
 
   // Copy over "most" attributes, and set OBJECT bit and S4 bit as needed.

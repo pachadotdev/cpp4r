@@ -114,6 +114,12 @@
   return cpp4r::as_sexp(sum);
 }
 
+static std::complex<double> sum_cplx_scalar(const cpp4r::complexes& x) {
+  std::complex<double> sum{0.0, 0.0};
+  for (const auto& val : x) sum += val;
+  return sum;
+}
+
 /* roxygen
 @title Sum Complex Numbers on 'C++' Side (foreach, std out)
 @description Test suite
@@ -121,13 +127,15 @@
 @export
 */
 [[cpp4r::register]] std::complex<double> sum_cplx_foreach_(cpp4r::complexes x) {
-  std::complex<double> sum = {0.0, 0.0};
-  for (const auto& val : x) {
-    // sum.real(sum.real() + val.real());
-    // sum.imag(sum.imag() + val.imag());
-    sum += val;
+  if (x.is_altrep()) return sum_cplx_scalar(x);
+  std::complex<double> sum{0.0, 0.0};
+  for (R_xlen_t i = 0; i < x.size(); ++i) {
+    const Rcomplex val = cpp4r::complex_value_at(x, i);
+    // Keep the scalar path for NA/NaN payload propagation.
+    if (!std::isfinite(val.r) || !std::isfinite(val.i)) return sum_cplx_scalar(x);
+    sum.real(sum.real() + val.r);
+    sum.imag(sum.imag() + val.i);
   }
-
   return sum;
 }
 

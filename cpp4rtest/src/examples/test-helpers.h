@@ -121,14 +121,18 @@ using namespace cpp4r;
 @export
 */
 [[cpp4r::register]] writable::logicals negate_logical_(logicals x) {
-  writable::logicals result(x.size());
-  for (R_xlen_t i = 0; i < x.size(); ++i) {
-    if (is_na(x[i])) {
-      result[i] = NA_LOGICAL;
-    } else if (x[i] == r_bool(true)) {
-      result[i] = r_bool(false);
-    } else {
-      result[i] = r_bool(true);
+  const R_xlen_t n = x.size();
+  writable::logicals result(n);
+  const int missing = NA_LOGICAL;
+  const auto negate = [missing](int value) {
+    return value == missing ? missing : static_cast<int>(value == FALSE);
+  };
+  const int* values = x.data_ptr();
+  if (n != 0 && !x.is_altrep() && values != nullptr) {
+    std::transform(values, values + n, result.data_ptr_writable(), negate);
+  } else {
+    for (R_xlen_t i = 0; i < n; ++i) {
+      result[i] = negate(static_cast<int>(x[i]));
     }
   }
   return result;

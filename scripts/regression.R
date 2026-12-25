@@ -36,12 +36,15 @@ local({
     sources["baseline"] <- file.path(work, "inst/include")
   }
 
-  package <- file.path(work, "cpp4rtest")
-  # Use the same baseline harness for both versions: newer test helpers may
-  # require APIs that the baseline headers do not support.
-  if (update && !file.copy("cpp4rtest", work, recursive = TRUE)) {
+  current_src <- file.path(work, "current-src")
+  dir.create(current_src)
+  # The current harness can exercise new header APIs without requiring them in
+  # the baseline build. Both are timed with the same R workloads below.
+  if (!file.copy("cpp4rtest", current_src, recursive = TRUE)) {
     stop("Could not copy cpp4rtest")
   }
+  harnesses <- c(current = file.path(current_src, "cpp4rtest"),
+                 baseline = file.path(work, "cpp4rtest"))
   packages <- c(setNames(rep("cpp4rtest", length(sources)), names(sources)), side_packages)
   libs <- setNames(file.path(work, names(packages)), names(packages))
   install <- function(path, lib) {
@@ -54,6 +57,7 @@ local({
     if (status != 0L) stop("Could not build ", basename(path))
   }
   for (variant in names(sources)) {
+    package <- harnesses[[variant]]
     vendor <- file.path(package, "src", "vendor")
     unlink(vendor, recursive = TRUE)
     dir.create(vendor)
@@ -174,14 +178,20 @@ local({
         set.seed(123)
         benchmark <<- make_benchmark(name, n)
         benchmark()
+        calls_per_batch <<- 3L
+        if (name %in% c("complex_sum", "complex_add", "grow_complex")) {
+          elapsed <- system.time(for (i in 1:3) benchmark(), gcFirst = FALSE)[["elapsed"]]
+          calls_per_batch <<- as.integer(min(300, max(3, ceiling(0.3 / max(elapsed, 0.001)))))
+        }
         NULL
       }, packages[[variant]], libs[[variant]], cpu, name, n)
     }
 
     measure <- function() {
       gc()
-      elapsed <- system.time(for (i in 1:3) benchmark(), gcFirst = FALSE)[["elapsed"]]
-      elapsed / 3
+      elapsed <- system.time(for (i in seq_len(calls_per_batch)) benchmark(),
+                             gcFirst = FALSE)[["elapsed"]]
+      elapsed / calls_per_batch
     }
     times <- matrix(NA_real_, count, length(variants), dimnames = list(NULL, variants))
     for (batch in seq_len(count)) {

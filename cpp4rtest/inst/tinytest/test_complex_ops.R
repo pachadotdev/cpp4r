@@ -52,3 +52,18 @@ local({
   result <- complex_real_(x)
   expect_equal(length(result), 0)
 })
+
+local({
+  value_at <- cpp4rtest:::complex_value_at_
+  x <- complex(real = c(NA_real_, NaN, -0, Inf), imaginary = c(2, 3, -0, 4))
+  expect_true(identical(value_at(x, 2L), x[[3]], num.eq = FALSE))
+  expect_true(identical(complex_real_(x), Re(x), num.eq = FALSE))
+  expect_true(identical(complex_imag_(x), Im(x), num.eq = FALSE))
+  expect_error(value_at(x, -1L), "Complex index out of bounds")
+  expect_error(value_at(x, length(x)), "Complex index out of bounds")
+  expect_error(value_at(complex(), 0L), "Complex index out of bounds")
+  expect_error(complex_add_(x, complex()), "equal lengths")
+  expect_error(make_complex_(1, numeric()), "equal lengths")
+  expect_identical(complex_add_(complex(), complex()), complex())
+  expect_identical(complex_add_(x, rep(1 + 1i, length(x))), x + (1 + 1i))
+})

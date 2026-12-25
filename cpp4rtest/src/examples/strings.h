@@ -102,3 +102,22 @@ std::string random_string() {
   }
   return x;
 }
+
+[[cpp4r::register]] cpp4r::writable::strings assign_string_inputs_(cpp4r::strings x) {
+  cpp4r::writable::strings out(6);
+  const std::string text = static_cast<std::string>(x.at(0));
+  char buffer[] = "abc";
+  char* c_string = buffer;
+  out[0] = text;
+  out[1] = c_string;
+  out[2] = "literal";
+#if CPP4R_HAS_CXX17
+  out[3] = std::string_view(buffer, 2);
+  out[4] = std::string_view{};
+#else
+  out[3] = std::string(buffer, 2);
+  out[4] = "";
+#endif
+  out[5] = cpp4r::na<cpp4r::r_string>();
+  return out;
+}

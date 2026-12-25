@@ -18,3 +18,9 @@ local({
   expect_equal(res2[["nine"]], rep(9.0, 3L))
   expect_equal(res2[["ten"]], rep("ten", 2L))
 })
+
+local({
+  result <- cpp4rtest:::named_list_shared_names_()
+  expect_identical(result[[1]], list(1L, two = 2L, three = 3L, 5L, last = 6L))
+  expect_identical(result[[2]], list(1L, two = 2L, 4L))
+})

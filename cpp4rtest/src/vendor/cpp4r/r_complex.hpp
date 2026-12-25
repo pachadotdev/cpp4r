@@ -58,12 +58,14 @@ class r_complex {
   bool operator!=(const r_complex& rhs) const noexcept { return !(*this == rhs); }
 
   r_complex& operator+=(const r_complex& rhs) {
-    *this = r_complex(real() + rhs.real(), imag() + rhs.imag());
+    const Rcomplex a = *this, b = rhs;
+    *this = r_complex(a.r + b.r, a.i + b.i);
     return *this;
   }
 
   r_complex& operator-=(const r_complex& rhs) {
-    *this = r_complex(real() - rhs.real(), imag() - rhs.imag());
+    const Rcomplex a = *this, b = rhs;
+    *this = r_complex(a.r - b.r, a.i - b.i);
     return *this;
   }
 

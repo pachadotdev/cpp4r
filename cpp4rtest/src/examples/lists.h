@@ -32,6 +32,20 @@
   return result;
 }
 
+[[cpp4r::register]] writable::list named_list_shared_names_() {
+  writable::list x;
+  x.reserve(4);
+  x.push_back(as_sexp(1));
+  x.push_back("two"_nm = 2);
+
+  writable::list y(x);
+  x.push_back("three"_nm = 3);
+  y.push_back(as_sexp(4));
+  x.push_back(as_sexp(5));
+  x.push_back("last"_nm = 6);
+  return writable::list({static_cast<SEXP>(x), static_cast<SEXP>(y)});
+}
+
 /* roxygen
 @title Create Named List by C-Style Assignment
 @description Test suite
