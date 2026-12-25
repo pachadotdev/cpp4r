@@ -370,9 +370,9 @@ class r_vector : public cpp4r::r_vector<T> {
   iterator end_impl(std::false_type) const;
   reference subscript_impl(const R_xlen_t pos, std::true_type) const;
   reference subscript_impl(const R_xlen_t pos, std::false_type) const;
+#endif
   void named_arg_assign_elt(R_xlen_t i, underlying_type elt, std::true_type);
   void named_arg_assign_elt(R_xlen_t i, underlying_type elt, std::false_type);
-#endif
 
   using cpp4r::r_vector<T>::cbegin;
   using cpp4r::r_vector<T>::cend;

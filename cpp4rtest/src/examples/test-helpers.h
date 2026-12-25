@@ -39,13 +39,14 @@ using namespace cpp4r;
 }
 
 [[cpp4r::register]] SEXP initializer_lists_(bool flag) {
-  writable::list result(5);
+  writable::list result(6);
   result[0] = as_sexp({1, 2, 3});
   result[1] = as_sexp({1.5, 2.5});
   const std::initializer_list<bool> logicals = {flag, !flag};
   result[2] = as_sexp(logicals);
   result[3] = as_sexp({"first", "second"});
   result[4] = as_sexp(std::initializer_list<int>{});
+  result[5] = writable::strings({"missing"_nm = na<r_string>(), "text"_nm = "NA"});
   return result;
 }
 
@@ -57,8 +58,20 @@ using namespace cpp4r;
   std::vector<std::string> cache = translate_names_to_vector(names);
   r_string name(STRING_ELT(key, 0));
   writable::doubles values(static_cast<R_xlen_t>(cache.size()));
+  values.names() = names;
+  SEXP before = values.data();
+  values.reserve(values.size());
+  if (before != values.data()) throw std::runtime_error("Unnecessary reallocation");
   doubles readonly(values);
   auto found = readonly.find(cache, name);
+  auto writable_found = values.find(cache, name);
+  if (writable_found != values.find_cached(cache, name) || writable_found != found) {
+    throw std::runtime_error("Inconsistent cached name lookup");
+  }
+  values.clear();
+  if (values.find(name) != values.end() || values.find(cache, name) != values.end()) {
+    throw std::runtime_error("Lookup returned a name outside the vector length");
+  }
   return as_sexp(
       {static_cast<int>(find_name_pos_cached(cache, name)),
        found == readonly.end() ? -1 : static_cast<int>(found - readonly.begin())});

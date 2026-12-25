@@ -35,5 +35,6 @@ local({
 local({
   result <- cpp4rtest:::initializer_lists_(TRUE)
   expect_equal(result, list(c(1L, 2L, 3L), c(1.5, 2.5), c(TRUE, FALSE),
-                            c("first", "second"), integer()))
+                            c("first", "second"), integer(),
+                            c(missing = NA_character_, text = "NA")))
 })

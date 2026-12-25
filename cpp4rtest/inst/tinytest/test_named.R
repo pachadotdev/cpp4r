@@ -55,4 +55,10 @@ local({
   latin1 <- rawToChar(as.raw(c(0x63, 0x61, 0x66, 0xe9)))
   Encoding(latin1) <- "latin1"
   expect_equal(lookup(c("alpha", latin1), enc2utf8(latin1)), c(1L, 1L))
+  expect_equal(lookup(c("alpha", enc2utf8(latin1)), latin1), c(1L, 1L))
+
+  x <- setNames(c(1, 2), c("alpha", latin1))
+  expect_true(contains_name_(x, enc2utf8(latin1)))
+  expect_equal(get_by_name_(x, enc2utf8(latin1)), 2)
+  expect_equal(find_name_pos_(x, enc2utf8(latin1)), 2L)
 })

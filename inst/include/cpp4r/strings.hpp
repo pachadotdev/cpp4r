@@ -103,7 +103,7 @@ inline bool operator==(const r_vector<r_string>::proxy& lhs, r_string rhs) {
 inline SEXP alloc_or_copy(const SEXP data) {
   switch (detail::r_typeof(data)) {
     case CHARSXP:
-      return cpp4r::r_vector<r_string>(safe[Rf_allocVector](STRSXP, 1));
+      return safe[Rf_ScalarString](data);
     case STRSXP:
       return safe[Rf_shallow_duplicate](data);
     default:
@@ -114,7 +114,7 @@ inline SEXP alloc_or_copy(const SEXP data) {
 inline SEXP alloc_if_charsxp(const SEXP data) {
   switch (detail::r_typeof(data)) {
     case CHARSXP:
-      return cpp4r::r_vector<r_string>(safe[Rf_allocVector](STRSXP, 1));
+      return safe[Rf_ScalarString](data);
     case STRSXP:
       return data;
     default:
@@ -124,15 +124,11 @@ inline SEXP alloc_if_charsxp(const SEXP data) {
 
 template <>
 inline r_vector<r_string>::r_vector(const SEXP& data)
-    : cpp4r::r_vector<r_string>(alloc_or_copy(data)), capacity_(this->length_) {
-  if (detail::r_typeof(data) == CHARSXP) SET_STRING_ELT(this->data_, 0, data);
-}
+    : cpp4r::r_vector<r_string>(alloc_or_copy(data)), capacity_(this->length_) {}
 
 template <>
 inline r_vector<r_string>::r_vector(SEXP&& data)
-    : cpp4r::r_vector<r_string>(alloc_if_charsxp(data)), capacity_(this->length_) {
-  if (detail::r_typeof(data) == CHARSXP) SET_STRING_ELT(this->data_, 0, data);
-}
+    : cpp4r::r_vector<r_string>(alloc_if_charsxp(data)), capacity_(this->length_) {}
 
 template <>
 inline r_vector<r_string>::r_vector(std::initializer_list<r_string> il)

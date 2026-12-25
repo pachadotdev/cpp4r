@@ -141,28 +141,7 @@ inline r_vector<T>::r_vector(std::initializer_list<named_arg> il)
       // SAFETY: We've validated type and length ahead of this.
       const underlying_type elt = get_elt(value, 0);
 
-#if CPP4R_HAS_CXX17
-      if constexpr (std::is_same<T, cpp4r::r_string>::value) {
-        // Translate to UTF-8 before assigning for string types
-        SEXP translated_elt = Rf_mkCharCE(Rf_translateCharUTF8(elt), CE_UTF8);
-
-        if (data_p_ != nullptr) {
-          data_p_[i] = translated_elt;
-        } else {
-          // Handles STRSXP case. VECSXP case has its own specialization.
-          // We don't expect any ALTREP cases since we just freshly allocated `data_`.
-          set_elt(data_, i, translated_elt);
-        }
-      } else {
-        if (data_p_ != nullptr) {
-          data_p_[i] = elt;
-        } else {
-          set_elt(data_, i, elt);
-        }
-      }
-#else
       named_arg_assign_elt(i, elt, std::is_same<T, cpp4r::r_string>{});
-#endif
 
       SEXP name = Rf_mkCharCE(it->name(), CE_UTF8);
       SET_STRING_ELT(names, i, name);
@@ -172,22 +151,13 @@ inline r_vector<T>::r_vector(std::initializer_list<named_arg> il)
   });
 }
 
-#if !CPP4R_HAS_CXX17
-// Helper for named_arg constructor when T is r_string
 template <typename T>
 inline void r_vector<T>::named_arg_assign_elt(R_xlen_t i, underlying_type elt,
                                               std::true_type) {
-  // Translate to UTF-8 before assigning for string types
-  SEXP translated_elt = Rf_mkCharCE(Rf_translateCharUTF8(elt), CE_UTF8);
-
-  if (data_p_ != nullptr) {
-    data_p_[i] = translated_elt;
-  } else {
-    set_elt(data_, i, translated_elt);
-  }
+  if (elt != NA_STRING) elt = Rf_mkCharCE(Rf_translateCharUTF8(elt), CE_UTF8);
+  set_elt(data_, i, elt);
 }
 
-// Helper for named_arg constructor when T is not r_string
 template <typename T>
 inline void r_vector<T>::named_arg_assign_elt(R_xlen_t i, underlying_type elt,
                                               std::false_type) {
@@ -197,21 +167,10 @@ inline void r_vector<T>::named_arg_assign_elt(R_xlen_t i, underlying_type elt,
     set_elt(data_, i, elt);
   }
 }
-#endif
 
-// Optimized size constructor using fast-path allocation
 template <typename T>
-CPP4R_ALWAYS_INLINE r_vector<T>::r_vector(const R_xlen_t size) : cpp4r::r_vector<T>() {
-  SEXP data = Rf_allocVector(get_sexptype(), size);
-  PROTECT(data);
-  capacity_ = size;
-  data_ = data;
-  protect_ = detail::store::insert(data);
-  UNPROTECT(1);
-  is_altrep_ = false;
-  data_p_ = get_p(false, data);
-  length_ = size;
-}
+CPP4R_ALWAYS_INLINE r_vector<T>::r_vector(const R_xlen_t size)
+    : r_vector(Rf_allocVector(get_sexptype(), size), fresh_allocation_tag{}) {}
 
 template <typename T>
 template <typename Iter>
@@ -351,27 +310,7 @@ CPP4R_ALWAYS_INLINE
 template <typename T>
 inline typename r_vector<T>::reference r_vector<T>::operator[](
     const r_string& name) const {
-  SEXP names = PROTECT(this->names());
-  R_xlen_t size = Rf_xlength(names);
-
-  // Fast path: CHARSXP pointer equality.
-  for (R_xlen_t pos = 0; pos < size; ++pos) {
-    if (name == STRING_ELT(names, pos)) {
-      UNPROTECT(1);
-      return operator[](pos);
-    }
-  }
-
-  // Slow path: translate and compare.
-  for (R_xlen_t pos = 0; pos < size; ++pos) {
-    if (name == Rf_translateCharUTF8(STRING_ELT(names, pos))) {
-      UNPROTECT(1);
-      return operator[](pos);
-    }
-  }
-
-  UNPROTECT(1);
-  throw std::out_of_range("r_vector");
+  return at(detail::find_name_pos(data_, length_, name));
 }
 
 #ifdef LONG_VECTOR_SUPPORT
@@ -408,7 +347,7 @@ inline void r_vector<T>::push_back(T value) {
 #else
   while (CPP4R_UNLIKELY(length_ >= capacity_)) {
 #endif
-    reserve(capacity_ == 0 ? 1 : capacity_ *= 2);
+    reserve(capacity_ == 0 ? 1 : capacity_ * 2);
   }
 
   if (data_p_ != nullptr) {
@@ -439,6 +378,9 @@ inline void r_vector<T>::resize(R_xlen_t count) {
 /// `resize()` instead.
 template <typename T>
 inline void r_vector<T>::reserve(R_xlen_t new_capacity) {
+  // A default-constructed vector still needs a typed allocation for resize(0).
+  if (new_capacity == capacity_ && data_ != R_NilValue) return;
+
   SEXP old_protect = protect_;
 
   data_ = (data_ == R_NilValue) ? safe[Rf_allocVector](get_sexptype(), new_capacity)
@@ -538,27 +480,21 @@ CPP4R_ALWAYS_INLINE typename r_vector<T>::iterator r_vector<T>::end_impl(
 
 template <typename T>
 inline typename r_vector<T>::iterator r_vector<T>::find(const r_string& name) const {
-  SEXP names = PROTECT(this->names());
-  R_xlen_t size = Rf_xlength(names);
+  const R_xlen_t pos = detail::find_name_pos(data_, length_, name);
+  return pos < 0 ? end() : begin() + pos;
+}
 
-  // Fast path: CHARSXP pointer equality.
-  for (R_xlen_t pos = 0; pos < size; ++pos) {
-    if (name == STRING_ELT(names, pos)) {
-      UNPROTECT(1);
-      return begin() + pos;
-    }
-  }
+template <typename T>
+inline typename r_vector<T>::iterator r_vector<T>::find(
+    const std::vector<std::string>& names_cache, const r_string& name) const {
+  return find_cached(names_cache, name);
+}
 
-  // Slow path: translate and compare.
-  for (R_xlen_t pos = 0; pos < size; ++pos) {
-    if (name == Rf_translateCharUTF8(STRING_ELT(names, pos))) {
-      UNPROTECT(1);
-      return begin() + pos;
-    }
-  }
-
-  UNPROTECT(1);
-  return end();
+template <typename T>
+inline typename r_vector<T>::iterator r_vector<T>::find_cached(
+    const std::vector<std::string>& names_cache, const r_string& name) const {
+  const auto pos = find_name_pos_cached(names_cache, name);
+  return pos < 0 || pos >= length_ ? end() : begin() + pos;
 }
 
 #ifdef LONG_VECTOR_SUPPORT

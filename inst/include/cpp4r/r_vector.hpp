@@ -133,24 +133,13 @@ inline std::vector<std::string> translate_names_to_vector(SEXP names) {
 
   R_xlen_t n = Rf_xlength(names);
   out.reserve(static_cast<size_t>(n));
+  void* vmax = vmaxget();
   for (R_xlen_t i = 0; i < n; ++i) {
     const char* s = Rf_translateCharUTF8(STRING_ELT(names, i));
     out.emplace_back(s ? s : "");
+    vmaxset(vmax);
   }
   return out;
-}
-
-// Utility: find name position using a pre-translated vector of names. Returns
-// -1 if not found. This is intentionally simple and avoids creating temporary
-// r_string objects.
-inline ptrdiff_t find_name_pos_cached(const std::vector<std::string>& names,
-                                      const r_string& key) {
-  if (names.empty()) return -1;
-  const std::string key_string = static_cast<std::string>(key);
-  for (ptrdiff_t i = 0; i < static_cast<ptrdiff_t>(names.size()); ++i) {
-    if (names[i] == key_string) return i;
-  }
-  return -1;
 }
 
 // Convenience wrappers to forward cached lookups to r_vector implementations.

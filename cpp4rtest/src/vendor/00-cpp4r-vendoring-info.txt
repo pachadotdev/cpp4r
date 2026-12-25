@@ -1,2 +1,2 @@
-cpp4r version: 1.3.2
-vendored on: 2026-12-22
+cpp4r version: 1.4.0
+vendored on: 2026-12-25

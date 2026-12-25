@@ -22,17 +22,20 @@ local({
       stop("Set CPP4R_REGRESSION_REF to a baseline Git revision")
     }
     message("Remeasuring baseline headers from ", ref)
-    archive <- file.path(work, "headers.tar")
-    if (system2("git", c("archive", "--format=tar", shQuote(ref), "inst/include"),
+    archive <- file.path(work, "baseline.tar")
+    if (system2("git", c("archive", "--format=tar", shQuote(ref),
+                        "inst/include", "cpp4rtest"),
                 stdout = archive) != 0L) {
-      stop("Could not extract baseline headers")
+      stop("Could not extract baseline headers and test harness")
     }
     utils::untar(archive, exdir = work)
     sources["baseline"] <- file.path(work, "inst/include")
   }
 
   package <- file.path(work, "cpp4rtest")
-  if (!file.copy("cpp4rtest", work, recursive = TRUE)) {
+  # Use the same baseline harness for both versions: newer test helpers may
+  # require APIs that the baseline headers do not support.
+  if (update && !file.copy("cpp4rtest", work, recursive = TRUE)) {
     stop("Could not copy cpp4rtest")
   }
   libs <- file.path(work, names(sources))

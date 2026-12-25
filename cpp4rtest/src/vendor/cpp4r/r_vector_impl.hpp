@@ -167,29 +167,37 @@ CPP4R_ALWAYS_INLINE T r_vector<T>::operator[](const size_type pos) const {
   return operator[](static_cast<R_xlen_t>(pos));
 }
 
+namespace detail {
+inline R_xlen_t find_name_pos(SEXP data, R_xlen_t length, const r_string& name) {
+  if (length == 0) return -1;
+  return unwind_protect([&]() -> R_xlen_t {
+    SEXP names = PROTECT(Rf_getAttrib(data, R_NamesSymbol));
+    const R_xlen_t size = std::min(length, Rf_xlength(names));
+    // Prefer interned matches before comparing across encodings.
+    R_xlen_t pos = 0;
+    while (pos < size && !(name == STRING_ELT(names, pos))) ++pos;
+
+    if (pos == size && size != 0) {
+      void* vmax = vmaxget();
+      const char* key = Rf_translateCharUTF8(name);
+      void* after_key = vmaxget();
+      for (pos = 0; pos < size; ++pos) {
+        const char* candidate = Rf_translateCharUTF8(STRING_ELT(names, pos));
+        if (std::strcmp(key, candidate) == 0) break;
+        vmaxset(after_key);
+      }
+      vmaxset(vmax);
+    }
+    UNPROTECT(1);
+    return pos == size ? -1 : pos;
+  });
+}
+}  // namespace detail
+
 template <typename T>
 inline T r_vector<T>::operator[](const r_string& name) const {
-  SEXP names = this->names();
-  R_xlen_t size = Rf_xlength(names);
-
-  // Fast path: pointer-equality compare against the interned CHARSXP. This is
-  // O(1) per element when the name was constructed from an existing CHARSXP
-  // (e.g. from another R string vector) since CHARSXPs with identical content
-  // and encoding share storage in R's global string pool.
-  for (R_xlen_t pos = 0; pos < size; ++pos) {
-    if (name == STRING_ELT(names, pos)) {
-      return operator[](pos);
-    }
-  }
-
-  // Slow path: encodings or pool entries differ; translate and compare bytes.
-  for (R_xlen_t pos = 0; pos < size; ++pos) {
-    if (name == Rf_translateCharUTF8(STRING_ELT(names, pos))) {
-      return operator[](pos);
-    }
-  }
-
-  return get_oob();
+  const R_xlen_t pos = detail::find_name_pos(data_, length_, name);
+  return pos < 0 ? get_oob() : operator[](pos);
 }
 
 #ifdef LONG_VECTOR_SUPPORT
@@ -220,24 +228,7 @@ inline T r_vector<T>::at(const r_string& name) const {
 
 template <typename T>
 inline bool r_vector<T>::contains(const r_string& name) const {
-  SEXP names = this->names();
-  R_xlen_t size = Rf_xlength(names);
-
-  // Fast path: CHARSXP pointer equality.
-  for (R_xlen_t pos = 0; pos < size; ++pos) {
-    if (name == STRING_ELT(names, pos)) {
-      return true;
-    }
-  }
-
-  // Slow path: translate and compare.
-  for (R_xlen_t pos = 0; pos < size; ++pos) {
-    if (name == Rf_translateCharUTF8(STRING_ELT(names, pos))) {
-      return true;
-    }
-  }
-
-  return false;
+  return detail::find_name_pos(data_, length_, name) >= 0;
 }
 
 template <typename T>
@@ -525,64 +516,37 @@ r_vector<T>::generic_const_iterator::operator+(R_xlen_t rhs) {
 template <typename T>
 inline typename r_vector<T>::const_iterator r_vector<T>::find(
     const r_string& name) const {
-  SEXP names = this->names();
-  R_xlen_t size = Rf_xlength(names);
+  const R_xlen_t pos = detail::find_name_pos(data_, length_, name);
+  return pos < 0 ? end() : begin() + pos;
+}
 
-  // Fast path: CHARSXP pointer equality.
-  for (R_xlen_t pos = 0; pos < size; ++pos) {
-    if (name == STRING_ELT(names, pos)) {
-      return begin() + pos;
-    }
-  }
-
-  // Slow path: translate and compare bytes.
-  for (R_xlen_t pos = 0; pos < size; ++pos) {
-    if (name == Rf_translateCharUTF8(STRING_ELT(names, pos))) {
-      return begin() + pos;
-    }
-  }
-
-  return end();
+inline ptrdiff_t find_name_pos_cached(const std::vector<std::string>& names,
+                                      const r_string& key) {
+  if (names.empty()) return -1;
+  return unwind_protect([&]() -> ptrdiff_t {
+    void* vmax = vmaxget();
+#if CPP4R_HAS_CXX17
+    const std::string_view target(Rf_translateCharUTF8(key));
+#else
+    const char* target = Rf_translateCharUTF8(key);
+#endif
+    const auto it = std::find(names.begin(), names.end(), target);
+    vmaxset(vmax);
+    return it == names.end() ? -1 : it - names.begin();
+  });
 }
 
 template <typename T>
 inline typename r_vector<T>::const_iterator r_vector<T>::find(
     const std::vector<std::string>& names_cache, const r_string& name) const {
-  if (names_cache.empty()) return end();
-  const std::string name_string = static_cast<std::string>(name);
-  for (R_xlen_t pos = 0; pos < static_cast<R_xlen_t>(names_cache.size()); ++pos) {
-    if (names_cache[pos] == name_string) {
-      return begin() + pos;
-    }
-  }
-  return end();
+  return find_cached(names_cache, name);
 }
 
 template <typename T>
 inline typename r_vector<T>::const_iterator r_vector<T>::find_cached(
     const std::vector<std::string>& names_cache, const r_string& name) const {
-#if CPP4R_HAS_CXX17
-  // Use Rf_translateCharUTF8 + std::string_view for zero-allocation comparison
-  // instead of heap-allocating a std::string on every call.
-  void* vmax = vmaxget();
-  const std::string_view name_sv(Rf_translateCharUTF8(static_cast<SEXP>(name)));
-  for (R_xlen_t pos = 0; pos < static_cast<R_xlen_t>(names_cache.size()); ++pos) {
-    if (names_cache[pos] == name_sv) {
-      vmaxset(vmax);
-      return begin() + pos;
-    }
-  }
-  vmaxset(vmax);
-  return end();
-#else
-  const std::string name_str = static_cast<std::string>(name);
-  for (R_xlen_t pos = 0; pos < static_cast<R_xlen_t>(names_cache.size()); ++pos) {
-    if (names_cache[pos] == name_str) {
-      return begin() + pos;
-    }
-  }
-  return end();
-#endif
+  const auto pos = find_name_pos_cached(names_cache, name);
+  return pos < 0 || pos >= length_ ? end() : begin() + pos;
 }
 
 template <typename T>
