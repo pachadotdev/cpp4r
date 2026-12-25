@@ -53,22 +53,7 @@
 @export
 */
 [[cpp4r::register]] cpp4r::doubles row_sums_(cpp4r::doubles_matrix<cpp4r::by_row> x) {
-  cpp4r::writable::doubles sums(x.nrow());
-
-  int i = 0;
-  for (auto row : x) {
-    sums[i] = 0.;
-    for (auto&& val : row) {
-      if (cpp4r::is_na(val)) {
-        sums[i] = NA_REAL;
-        break;
-      }
-      sums[i] += val;
-    }
-    ++i;
-  }
-
-  return sums;
+  return cpp4r::row_sums(x);
 }
 
 /* roxygen
@@ -129,22 +114,7 @@
 @export
 */
 [[cpp4r::register]] cpp4r::doubles col_sums_(cpp4r::doubles_matrix<cpp4r::by_column> x) {
-  cpp4r::writable::doubles sums(x.ncol());
-
-  int i = 0;
-  for (auto col : x) {
-    sums[i] = 0.;
-    for (auto&& val : col) {
-      if (cpp4r::is_na(val)) {
-        sums[i] = NA_REAL;
-        break;
-      }
-      sums[i] += val;
-    }
-    ++i;
-  }
-
-  return sums;
+  return cpp4r::col_sums(x);
 }
 
 // Test function for automatic integer to double matrix coercion

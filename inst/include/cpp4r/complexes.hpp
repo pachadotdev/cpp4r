@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cmath>
 #include <complex>
 #include <initializer_list>
 
@@ -120,6 +121,23 @@ inline std::complex<T>& operator+=(std::complex<T>& lhs, const cpp4r::r_complex&
   lhs.real(lhs.real() + value.r);
   lhs.imag(lhs.imag() + value.i);
   return lhs;
+}
+
+CPP4R_NODISCARD inline std::complex<double> sum_complex(const complexes& x) {
+  const Rcomplex* values = x.data_ptr();
+  if (values != nullptr && !x.is_altrep()) {
+    double real = 0., imag = 0.;
+    for (R_xlen_t i = 0; i < x.size(); ++i) {
+      real += values[i].r;
+      imag += values[i].i;
+    }
+    if (std::isfinite(real) && std::isfinite(imag)) return {real, imag};
+  }
+
+  // A non-finite accumulator needs the scalar path for NA/NaN payloads.
+  std::complex<double> sum{0., 0.};
+  for (const auto& value : x) sum += value;
+  return sum;
 }
 
 template <>

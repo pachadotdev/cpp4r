@@ -1,6 +1,14 @@
 # Tests for complex iterators
 
 local({
+  edge <- complex(real = c(1, NA_real_), imaginary = c(NaN, 2))
+  expect_identical(sum_cplx_foreach_(edge), complex(real = NA_real_, imaginary = NaN))
+  expect_identical(sum_cplx_foreach_(complex()), 0 + 0i)
+  overflow <- complex(real = rep(.Machine$double.xmax, 2L), imaginary = c(-1, 2))
+  expect_identical(sum_cplx_foreach_(overflow), complex(real = Inf, imaginary = 1))
+})
+
+local({
   len <- 1e5
   set.seed(42)
   x <- complex(real = rnorm(len), imaginary = rnorm(len))

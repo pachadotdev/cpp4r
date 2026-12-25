@@ -138,6 +138,14 @@ inline r_vector<r_string>::r_vector(std::initializer_list<r_string> il)
 
 typedef r_vector<r_string> strings;
 
+// Build a writable character vector directly from UTF-8 C strings.
+CPP4R_NODISCARD inline strings strings_from_utf8(std::initializer_list<const char*> x) {
+  for (const char* value : x) {
+    if (value == nullptr) throw std::invalid_argument("Null UTF-8 string");
+  }
+  return strings(as_sexp(x));
+}
+
 template <typename T>
 inline void r_vector<T>::push_back(const named_arg& value) {
   push_back(value.value());

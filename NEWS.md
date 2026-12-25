@@ -1,3 +1,7 @@
+# cpp4r 1.4.0
+
+* I added the helper functions `row_sums()`, `col_sums()`, `sum_complex()`, and `strings_from_utf8()`.
+
 # cpp4r 1.3.2
 
 * Avoids some temporaries with R strings and vectors.

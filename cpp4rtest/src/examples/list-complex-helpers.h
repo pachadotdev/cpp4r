@@ -50,11 +50,8 @@ using namespace cpp4r;
 [[cpp4r::register]] list_of<strings> list_of_strings_() {
   writable::list_of<writable::strings> result(2);
 
-  writable::strings v1({"hello", "world"});
-  writable::strings v2({"foo", "bar", "baz"});
-
-  result[0] = v1;
-  result[1] = v2;
+  result[0] = writable::strings_from_utf8({"hello", "world"});
+  result[1] = writable::strings_from_utf8({"foo", "bar", "baz"});
 
   return result;
 }

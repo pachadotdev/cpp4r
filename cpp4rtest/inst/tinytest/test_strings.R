@@ -1,6 +1,10 @@
 # Tests for strings.h functions
 
 local({
+  expect_identical(list_of_strings_(), list(c("hello", "world"), c("foo", "bar", "baz")))
+})
+
+local({
   result <- grow_strings_(5L, 123L)
   expect_equal(length(result), 5)
   expect_equal(typeof(result), "character")
