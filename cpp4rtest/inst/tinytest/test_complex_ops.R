@@ -1,6 +1,16 @@
 # Tests for complex number operations
 
 local({
+  equal <- cpp4rtest:::equal_complexes_
+  expect_true(equal(complex(), complex()))
+  expect_true(equal(c(1+2i, NA_complex_), c(1+2i, complex(real = 1, imaginary = NA_real_))))
+  expect_false(equal(1+2i, 1+3i))
+  expect_false(equal(1+2i, complex()))
+  expect_false(equal(NA_complex_, 1+2i))
+  expect_false(equal(as.complex(NaN), as.complex(NaN)))
+})
+
+local({
   real <- c(1.0, 2.0, 3.0)
   imag <- c(4.0, 5.0, 6.0)
   result <- make_complex_(real, imag)

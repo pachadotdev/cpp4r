@@ -258,11 +258,7 @@ enable_if_floating_point<T, SEXP> as_sexp(T from) {
 
 // Specialization for converting std::complex<double> to SEXP
 inline SEXP as_sexp(const std::complex<double>& x) {
-  SEXP result = PROTECT(Rf_allocVector(CPLXSXP, 1));
-  COMPLEX(result)[0].r = x.real();
-  COMPLEX(result)[0].i = x.imag();
-  UNPROTECT(1);
-  return result;
+  return safe[Rf_ScalarComplex](Rcomplex{x.real(), x.imag()});
 }
 
 template <typename T>

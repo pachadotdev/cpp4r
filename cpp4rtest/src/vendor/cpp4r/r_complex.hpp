@@ -9,12 +9,17 @@
 
 namespace cpp4r {
 
+namespace detail {
+inline bool complex_is_na(Rcomplex x) noexcept { return R_IsNA(x.r) || R_IsNA(x.i); }
+
+inline bool complex_equal(Rcomplex x, Rcomplex y) noexcept {
+  return (x.r == y.r && x.i == y.i) || (complex_is_na(x) && complex_is_na(y));
+}
+}  // namespace detail
+
 class r_complex {
  public:
-  r_complex() : data_(safe[Rf_allocVector](CPLXSXP, 1)) {
-    COMPLEX(data_)[0].r = 0;
-    COMPLEX(data_)[0].i = 0;
-  }
+  r_complex() : r_complex(0, 0) {}
 
   r_complex(SEXP data) : data_(data) {
     if (data_ == R_NilValue) {
@@ -23,46 +28,31 @@ class r_complex {
     }
   }
 
-  r_complex(double real, double imag) : data_(safe[Rf_allocVector](CPLXSXP, 1)) {
-    COMPLEX(data_)[0].r = real;
-    COMPLEX(data_)[0].i = imag;
-  }
+  r_complex(double real, double imag) : r_complex(Rcomplex{real, imag}) {}
 
   r_complex(const std::complex<double>& data) : r_complex(data.real(), data.imag()) {}
-  r_complex(const Rcomplex& data) : r_complex(data.r, data.i) {}
+  r_complex(const Rcomplex& data) : data_(safe[Rf_ScalarComplex](data)) {}
 
   operator SEXP() const noexcept { return data_; }
   operator sexp() const noexcept { return data_; }
 
   operator std::complex<double>() const noexcept {
-    if (data_ == R_NilValue || Rf_length(data_) == 0) return {NA_REAL, NA_REAL};
-    return {COMPLEX(data_)[0].r, COMPLEX(data_)[0].i};
+    const Rcomplex value = *this;
+    return {value.r, value.i};
   }
 
   operator Rcomplex() const noexcept {
-    Rcomplex r;
-    if (data_ == R_NilValue || Rf_length(data_) == 0) {
-      r.r = NA_REAL;
-      r.i = NA_REAL;
-    } else {
-      r.r = real();
-      r.i = imag();
-    }
-    return r;
+    return Rf_xlength(data_) == 0 ? Rcomplex{NA_REAL, NA_REAL} : COMPLEX_ELT(data_, 0);
   }
 
-  double real() const noexcept {
-    return (data_ == R_NilValue || Rf_length(data_) == 0) ? NA_REAL : COMPLEX(data_)[0].r;
-  }
+  double real() const noexcept { return static_cast<Rcomplex>(*this).r; }
 
-  double imag() const noexcept {
-    return (data_ == R_NilValue || Rf_length(data_) == 0) ? NA_REAL : COMPLEX(data_)[0].i;
-  }
+  double imag() const noexcept { return static_cast<Rcomplex>(*this).i; }
 
-  bool is_na() const noexcept { return R_IsNA(real()) || R_IsNA(imag()); }
+  bool is_na() const noexcept { return detail::complex_is_na(*this); }
 
   bool operator==(const r_complex& rhs) const noexcept {
-    return (is_na() && rhs.is_na()) || (real() == rhs.real() && imag() == rhs.imag());
+    return detail::complex_equal(*this, rhs);
   }
 
   bool operator!=(const r_complex& rhs) const noexcept { return !(*this == rhs); }
@@ -101,26 +91,14 @@ class r_complex {
 };
 
 inline SEXP as_sexp(const r_complex& from) {
-  sexp res;
-  unwind_protect([&] {
-    res = Rf_allocVector(CPLXSXP, 1);
-    COMPLEX(res)[0].r = from.real();
-    COMPLEX(res)[0].i = from.imag();
-  });
-  return res;
+  return safe[Rf_ScalarComplex](static_cast<Rcomplex>(from));
 }
 
 inline SEXP as_sexp(std::initializer_list<r_complex> il) {
-  R_xlen_t size = il.size();
-  sexp data;
-  unwind_protect([&] {
-    data = Rf_allocVector(CPLXSXP, size);
-    auto it = il.begin();
-    for (R_xlen_t i = 0; i < size; ++i, ++it) {
-      COMPLEX(data)[i].r = it->real();
-      COMPLEX(data)[i].i = it->imag();
-    }
-  });
+  SEXP data = PROTECT(safe[Rf_allocVector](CPLXSXP, il.size()));
+  Rcomplex* out = COMPLEX(data);
+  for (const auto& value : il) *out++ = static_cast<Rcomplex>(value);
+  UNPROTECT(1);
   return data;
 }
 

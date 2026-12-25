@@ -120,8 +120,10 @@ template <>
 inline bool operator==(const r_vector<r_complex>& lhs,
                        const r_vector<r_complex>& rhs) noexcept {
   if (lhs.size() != rhs.size()) return false;
+  const Rcomplex* x = lhs.data_ptr();
+  const Rcomplex* y = rhs.data_ptr();
   for (R_xlen_t i = 0; i < lhs.size(); ++i) {
-    if (!(lhs[i] == rhs[i])) return false;
+    if (!detail::complex_equal(x[i], y[i])) return false;
   }
   return true;
 }
