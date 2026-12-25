@@ -16,3 +16,4 @@
 ^check-docker$
 ^scripts$
 ^regression$
+^cpp11$

@@ -203,14 +203,3 @@
 
 #define CPP4R_STRINGIFY(x) CPP4R_STRINGIFY_IMPL(x)
 #define CPP4R_STRINGIFY_IMPL(x) #x
-
-// CPP4R_VECTORIZE: hint to compiler to vectorize loops (SIMD)
-#if defined(__clang__)
-#define CPP4R_VECTORIZE _Pragma("clang loop vectorize(enable)")
-#elif defined(__GNUC__) && __GNUC__ >= 5
-#define CPP4R_VECTORIZE _Pragma("GCC ivdep")
-#elif defined(_MSC_VER)
-#define CPP4R_VECTORIZE __pragma(loop(ivdep))
-#else
-#define CPP4R_VECTORIZE
-#endif

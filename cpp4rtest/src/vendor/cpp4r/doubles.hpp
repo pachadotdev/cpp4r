@@ -99,7 +99,6 @@ inline doubles as_doubles(SEXP x) {
     const bool no_na = integer ? INTEGER_NO_NA(x) : LOGICAL_NO_NA(x);
     auto convert = [dst, no_na](const int* src, R_xlen_t offset, R_xlen_t n) {
       if (no_na) {
-        CPP4R_VECTORIZE
         for (R_xlen_t i = 0; i < n; ++i) {
           dst[offset + i] = static_cast<double>(src[i]);
         }
