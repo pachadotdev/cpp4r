@@ -11,6 +11,10 @@ local({
   baseline_file <- "regression/baseline.csv"
   update <- !file.exists(baseline_file) ||
     identical(Sys.getenv("CPP4R_REGRESSION_UPDATE"), "1")
+  side_packages <- c(cpp11 = "cpp11test", Rcpp = "Rcpptest")
+  for (dep in names(side_packages)) {
+    if (!requireNamespace(dep, quietly = TRUE)) stop("Install '", dep, "' to run regression")
+  }
   sources <- c(current = "inst/include")
   if (!update) {
     ref <- Sys.getenv("CPP4R_REGRESSION_REF")
@@ -38,23 +42,32 @@ local({
   if (update && !file.copy("cpp4rtest", work, recursive = TRUE)) {
     stop("Could not copy cpp4rtest")
   }
-  libs <- file.path(work, names(sources))
-  for (i in seq_along(sources)) {
-    dir.create(libs[i])
+  packages <- c(setNames(rep("cpp4rtest", length(sources)), names(sources)), side_packages)
+  libs <- setNames(file.path(work, names(packages)), names(packages))
+  install <- function(path, lib) {
+    dir.create(lib)
+    status <- system2(
+      file.path(R.home("bin"), "R"),
+      c("CMD", "INSTALL", "--preclean", "--no-multiarch",
+        "-l", shQuote(lib), shQuote(path))
+    )
+    if (status != 0L) stop("Could not build ", basename(path))
+  }
+  for (variant in names(sources)) {
     vendor <- file.path(package, "src", "vendor")
     unlink(vendor, recursive = TRUE)
     dir.create(vendor)
-    headers <- list.files(sources[i], full.names = TRUE)
+    headers <- list.files(sources[[variant]], full.names = TRUE)
     if (!length(headers) || !all(file.copy(headers, vendor, recursive = TRUE))) {
       stop("Could not copy cpp4r headers")
     }
 
-    status <- system2(
-      file.path(R.home("bin"), "R"),
-      c("CMD", "INSTALL", "--preclean", "--no-multiarch",
-        "-l", shQuote(libs[i]), shQuote(package))
-    )
-    if (status != 0L) stop("Could not build cpp4rtest")
+    install(package, libs[[variant]])
+  }
+  for (variant in names(side_packages)) {
+    path <- side_packages[[variant]]
+    if (!file.copy(path, work, recursive = TRUE)) stop("Could not copy ", path)
+    install(file.path(work, path), libs[[variant]])
   }
 
   # Input sizes (or repetitions for fixed-work functions) are chosen so that
@@ -73,8 +86,9 @@ local({
     environment_get = 65000L, protect_object = 1100000L,
     external_pointer = 210000L, weak_reference = 50000L
   )
-  repeat_call <- function(reps, f) {
-    function() for (i in seq_len(reps)) f()
+  complex_cases <- c("complex_sum", "complex_add", "grow_complex")
+  variants_for <- function(name) {
+    if (name %in% complex_cases) setdiff(names(packages), "cpp11") else names(packages)
   }
   # Matrices keep 2500 rows and vary the number of columns.
   matrix_for <- function(size) {
@@ -84,6 +98,9 @@ local({
 
   # Only keep the current benchmark's inputs alive.
   make_benchmark <- function(name, n) {
+    repeat_call <- function(reps, f) {
+      function() for (i in seq_len(reps)) f()
+    }
     switch(name,
       sum_double_index = { x <- runif(n); function() sum_dbl_for_(x) },
       sum_double_iterator = { x <- runif(n); function() sum_dbl_foreach_(x) },
@@ -97,17 +114,27 @@ local({
       complex_sum = { x <- complex(real = runif(n), imaginary = runif(n)); function() sum_cplx_foreach_(x) },
       complex_add = { x <- complex(real = runif(n), imaginary = runif(n)); function() complex_add_(x, x) },
       grow_complex = function() grow_cplx_(n),
-      logical_negate = { x <- sample(c(FALSE, TRUE), n, replace = TRUE); function() negate_logical_(x) },
+      logical_negate = {
+        x <- sample(c(FALSE, TRUE), n, replace = TRUE)
+        function() negate_logical_(x)
+      },
       raw_xor = { x <- as.raw(sample.int(256L, n, replace = TRUE) - 1L); function() raw_xor_(x, as.raw(255L)) },
       strings_grow = function() grow_strings_(n, 123L),
       strings_assign = function() assign_(n, 123L),
-      pairlist_to_list = { x <- as.pairlist(rep(list(1L), n)); function() pairlist_to_list_(x) },
+      pairlist_to_list = {
+        x <- as.pairlist(rep(list(1L), n))
+        function() pairlist_to_list_(x)
+      },
       list_of_strings = repeat_call(n, list_of_strings_),
       named_list = repeat_call(n, named_list_push_back_),
       ordered_map_to_list = { x <- runif(n); function() ordered_map_to_list_(x) },
       unordered_map_to_list = { x <- runif(n); function() unordered_map_to_list_(x) },
       data_frame = repeat_call(n, data_frame_),
-      find_interval = { x <- runif(n); breaks <- seq(0, 1, length.out = 101L); function() findInterval2(x, breaks) },
+      find_interval = {
+        x <- runif(n)
+        breaks <- seq(0, 1, length.out = 101L)
+        function() findInterval2(x, breaks)
+      },
       find_name = {
         x <- runif(n)
         names(x) <- rep("key", n)
@@ -135,28 +162,30 @@ local({
   }
 
   # Start clean R sessions for each benchmark and each confirmation so heap
-  # size and GC history from previous tests cannot favour one version.
-  sample_batches <- function(name, n, count) {
-    workers <- parallel::makePSOCKcluster(length(libs))
+  # size and GC history from previous tests cannot favour one implementation.
+  sample_batches <- function(name, n, count, variants = variants_for(name)) {
+    workers <- parallel::makePSOCKcluster(length(variants))
     on.exit(parallel::stopCluster(workers))
-    for (i in seq_along(libs)) {
-      parallel::clusterCall(workers[i], function(lib, cpu, name, n) {
+    for (i in seq_along(variants)) {
+      variant <- variants[i]
+      parallel::clusterCall(workers[i], function(package, lib, cpu, name, n) {
         if (length(cpu)) parallel::mcaffinity(cpu)
-        library("cpp4rtest", lib.loc = lib, character.only = TRUE)
+        library(package, lib.loc = lib, character.only = TRUE)
         set.seed(123)
         benchmark <<- make_benchmark(name, n)
         benchmark()
         NULL
-      }, libs[i], cpu, name, n)
+      }, packages[[variant]], libs[[variant]], cpu, name, n)
     }
+
     measure <- function() {
       gc()
       elapsed <- system.time(for (i in 1:3) benchmark(), gcFirst = FALSE)[["elapsed"]]
       elapsed / 3
     }
-    times <- matrix(NA_real_, count, length(libs), dimnames = list(NULL, names(sources)))
+    times <- matrix(NA_real_, count, length(variants), dimnames = list(NULL, variants))
     for (batch in seq_len(count)) {
-      order <- seq_along(libs)
+      order <- seq_along(variants)
       if (batch %% 2L == 0L) order <- rev(order)
       for (i in order) {
         times[batch, i] <- parallel::clusterCall(workers[i], measure)[[1L]]
@@ -168,6 +197,8 @@ local({
 
   results <- data.frame(benchmark = names(input_sizes), median_seconds = NA_real_,
                         input_size = unname(input_sizes))
+  side_columns <- paste0(names(side_packages), "_seconds")
+  results[side_columns] <- NA_real_
   if (!update) {
     results$baseline_seconds <- NA_real_
     results$paired_ratio <- NA_real_
@@ -176,27 +207,35 @@ local({
   for (j in seq_along(input_sizes)) {
     name <- names(input_sizes)[j]
     times <- sample_batches(name, input_sizes[[name]], 8L)
+    medians <- apply(times, 2, median)
+    variants <- intersect(names(side_packages), names(medians))
+    results[j, paste0(variants, "_seconds")] <- medians[variants]
+    batches <- nrow(times)
     if (!update) {
-      ratios <- times[, "current"] / times[, "baseline"]
+      paired <- times[, names(sources), drop = FALSE]
+      ratios <- paired[, "current"] / paired[, "baseline"]
       if (median(ratios) > 1.05) {
         # Only pay for confirmation when the first eight pairs suggest a
         # regression. Test the full 24 pairs against the 5% margin, not zero.
-        times <- rbind(times, sample_batches(name, input_sizes[[name]], 16L))
-        ratios <- times[, "current"] / times[, "baseline"]
+        paired <- rbind(paired, sample_batches(name, input_sizes[[name]], 16L,
+                                               variants = names(sources)))
+        ratios <- paired[, "current"] / paired[, "baseline"]
         results$p_value[j] <- binom.test(sum(ratios > 1.05), length(ratios),
                                          alternative = "greater")$p.value
+        medians[names(sources)] <- apply(paired, 2, median)
+        batches <- nrow(paired)
       }
-      results$baseline_seconds[j] <- median(times[, "baseline"])
+      results$baseline_seconds[j] <- medians[["baseline"]]
       results$paired_ratio[j] <- median(ratios)
     }
-    results$median_seconds[j] <- median(times[, "current"])
-    message(name, ": ", paste(sprintf("%s %.4fs", names(sources), apply(times, 2, median)),
-                              collapse = ", "), " (", nrow(times), " batches)")
+    results$median_seconds[j] <- medians[["current"]]
+    message(name, ": ", paste(sprintf("%s %.4fs", names(medians), medians),
+                              collapse = ", "), " (", batches, " cpp4r batches)")
   }
 
   if (update) {
     write.csv(results, results_file, row.names = FALSE)
-    write.csv(results, baseline_file, row.names = FALSE)
+    write.csv(results[setdiff(names(results), side_columns)], baseline_file, row.names = FALSE)
     message("Baseline saved to ", baseline_file)
     return(invisible(NULL))
   }

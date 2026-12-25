@@ -21,8 +21,6 @@ regression:
 	@Rscript -e 'tinydev::pkg_install(".");'
 	@Rscript -e 'cpp4r::unvendor("./cpp4rtest/src/vendor")'
 	@Rscript -e 'cpp4r::vendor("./cpp4rtest/src/vendor")'
-	@Rscript -e 'tinydev::pkg_register("./cpp4rtest");'
-	@Rscript -e 'tinydev::pkg_install("./cpp4rtest");'
 	@Rscript scripts/regression.R
 
 site:

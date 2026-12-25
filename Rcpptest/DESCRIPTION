@@ -1,0 +1,10 @@
+Package: Rcpptest
+Title: 'Rcpp' Implementations for the 'cpp4r' Regression Benchmarks
+Version: 0.1.0
+Authors@R: person("Mauricio", "Vargas Sepulveda",
+    email = "m.vargas.sepulveda@gmail.com", role = c("aut", "cre"))
+Description: Implements the cpp4rtest performance benchmarks using Rcpp.
+License: Apache License (>= 2)
+Encoding: UTF-8
+Imports: Rcpp
+LinkingTo: Rcpp
