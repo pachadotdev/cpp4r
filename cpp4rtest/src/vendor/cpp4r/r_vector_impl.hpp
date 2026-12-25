@@ -47,7 +47,7 @@ inline r_vector<T>::r_vector(const r_vector& x) {
 // Importantly, set `x.protect_` to `R_NilValue` to prevent the `x` destructor from
 // releasing the object that we now own.
 template <typename T>
-inline r_vector<T>::r_vector(r_vector&& x) {
+inline r_vector<T>::r_vector(r_vector&& x) noexcept {
 #if CPP4R_HAS_CXX14
   data_ = std::exchange(x.data_, R_NilValue);
   protect_ = std::exchange(x.protect_, R_NilValue);

@@ -61,35 +61,11 @@ inline r_vector<T>::r_vector(const r_vector& rhs) : cpp4r::r_vector<T>() {
 }
 
 template <typename T>
-inline r_vector<T>::r_vector(r_vector&& rhs) {
-  // We don't want to pass through to the read-only constructor from a
-  // `writable::r_vector<T>&& rhs` as that forces a truncation to be able to generate
-  // a well-formed read-only vector. Instead, we take advantage of the fact that we
-  // are going from writable input to writable output and just move everything over.
-  //
-  // This ends up looking very similar to the equivalent read-only constructor from a
-  // read-only `r_vector&& rhs`, with the addition of moving the capacity.
-#if CPP4R_HAS_CXX14
-  data_ = std::exchange(rhs.data_, R_NilValue);
-  protect_ = std::exchange(rhs.protect_, R_NilValue);
-  is_altrep_ = std::exchange(rhs.is_altrep_, false);
-  data_p_ = std::exchange(rhs.data_p_, nullptr);
-  length_ = std::exchange(rhs.length_, R_xlen_t(0));
-  capacity_ = std::exchange(rhs.capacity_, R_xlen_t(0));
-#else
-  data_ = rhs.data_;
-  rhs.data_ = R_NilValue;
-  protect_ = rhs.protect_;
-  rhs.protect_ = R_NilValue;
-  is_altrep_ = rhs.is_altrep_;
-  rhs.is_altrep_ = false;
-  data_p_ = rhs.data_p_;
-  rhs.data_p_ = nullptr;
-  length_ = rhs.length_;
-  rhs.length_ = 0;
-  capacity_ = rhs.capacity_;
+inline r_vector<T>::r_vector(r_vector&& rhs) noexcept
+    // Move the base subobject directly: converting a writable vector truncates it.
+    : cpp4r::r_vector<T>(static_cast<cpp4r::r_vector<T>&&>(rhs)),
+      capacity_(rhs.capacity_) {
   rhs.capacity_ = 0;
-#endif
 }
 
 template <typename T>
@@ -339,17 +315,15 @@ inline typename r_vector<T>::reference r_vector<T>::at(const r_string& name) con
 }
 
 template <typename T>
-inline void r_vector<T>::push_back(T value) {
-#if CPP4R_HAS_CXX20
-  // C++20+: [[unlikely]] attribute on the growth path so the compiler can
-  // optimise the common (non-growing) path as the hot branch
-  while (length_ >= capacity_) [[unlikely]] {
-#else
+inline void r_vector<T>::ensure_capacity() {
   while (CPP4R_UNLIKELY(length_ >= capacity_)) {
-#endif
     reserve(capacity_ == 0 ? 1 : capacity_ * 2);
   }
+}
 
+template <typename T>
+inline void r_vector<T>::push_back(T value) {
+  ensure_capacity();
   if (data_p_ != nullptr) {
     data_p_[length_] = static_cast<underlying_type>(value);
   } else {

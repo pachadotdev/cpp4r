@@ -675,6 +675,13 @@ extern "C" SEXP _cpp4rtest_roundtrip_cpp_complexes_(SEXP input) {
   END_CPP4R
 }
 // test-helpers.h
+bool equal_complexes_(cpp4r::complexes x, cpp4r::complexes y);
+extern "C" SEXP _cpp4rtest_equal_complexes_(SEXP x, SEXP y) {
+  BEGIN_CPP4R
+    return cpp4r::as_sexp(equal_complexes_(cpp4r::as_cpp<cpp4r::decay_t<cpp4r::complexes>>(x), cpp4r::as_cpp<cpp4r::decay_t<cpp4r::complexes>>(y)));
+  END_CPP4R
+}
+// test-helpers.h
 SEXP roundtrip_cpp_integers_(SEXP input);
 extern "C" SEXP _cpp4rtest_roundtrip_cpp_integers_(SEXP input) {
   BEGIN_CPP4R
@@ -960,6 +967,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_cpp4rtest_sum_int_accumulate_", (DL_FUNC) &_cpp4rtest_sum_int_accumulate_, 1},
     {"_cpp4rtest_roundtrip_cpp_strings_", (DL_FUNC) &_cpp4rtest_roundtrip_cpp_strings_, 1},
     {"_cpp4rtest_roundtrip_cpp_complexes_", (DL_FUNC) &_cpp4rtest_roundtrip_cpp_complexes_, 1},
+    {"_cpp4rtest_equal_complexes_", (DL_FUNC) &_cpp4rtest_equal_complexes_, 2},
     {"_cpp4rtest_roundtrip_cpp_integers_", (DL_FUNC) &_cpp4rtest_roundtrip_cpp_integers_, 1},
     {"_cpp4rtest_initializer_lists_", (DL_FUNC) &_cpp4rtest_initializer_lists_, 1},
     {"_cpp4rtest_translated_c_string_", (DL_FUNC) &_cpp4rtest_translated_c_string_, 1},

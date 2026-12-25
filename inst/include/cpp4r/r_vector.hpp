@@ -81,6 +81,19 @@ template <typename C>
 typename std::enable_if<!has_reserve<C>::value>::type try_reserve(C&, size_t) {
   // No-op
 }
+
+template <typename C>
+void append_elements(C& out, const r_vector<r_string>& x) {
+  for (const auto& value : x) out.emplace_back(static_cast<std::string>(value));
+}
+
+template <typename C>
+void append_elements(C& out, const r_vector<r_complex>& x) {
+  const Rcomplex* values = x.data_ptr();
+  for (R_xlen_t i = 0; i < x.size(); ++i) {
+    out.emplace_back(values[i].r, values[i].i);
+  }
+}
 }  // namespace detail
 
 template <typename C, typename T = typename std::decay<C>::type::value_type>
@@ -94,11 +107,7 @@ as_cpp(SEXP from) {
   auto obj = cpp4r::r_vector<element_type>(from);
   typename std::decay<C>::type res;
   detail::try_reserve(res, obj.size());
-  auto it = obj.begin();
-  while (it != obj.end()) {
-    res.emplace_back(static_cast<T>(*it));
-    ++it;
-  }
+  detail::append_elements(res, obj);
   return res;
 }
 

@@ -26,9 +26,19 @@ using namespace cpp4r;
 
 [[cpp4r::register]] SEXP roundtrip_cpp_complexes_(SEXP input) {
   auto values = as_cpp<std::vector<std::complex<double>>>(input);
-  writable::complexes result(static_cast<R_xlen_t>(values.size()));
-  for (size_t i = 0; i < values.size(); ++i) result[i] = values[i];
-  return result;
+  std::vector<writable::complexes> vectors(1);
+  vectors.front().reserve(values.size() + 1);
+  SEXP storage = vectors.front().data();
+  for (const auto& value : values) vectors.front().push_back(value);
+  vectors.reserve(vectors.capacity() + 1);
+  if (vectors.front().data() != storage || vectors.front().size() != Rf_xlength(input)) {
+    throw std::runtime_error("Vector relocation copied or truncated the R data");
+  }
+  return vectors.front();
+}
+
+[[cpp4r::register]] bool equal_complexes_(cpp4r::complexes x, cpp4r::complexes y) {
+  return x == y;
 }
 
 [[cpp4r::register]] SEXP roundtrip_cpp_integers_(SEXP input) {

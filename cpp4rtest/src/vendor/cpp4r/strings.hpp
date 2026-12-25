@@ -66,13 +66,7 @@ inline void r_vector<r_string>::set_elt(
 template <>
 template <typename U, typename std::enable_if<std::is_same<U, r_string>::value>::type*>
 inline void r_vector<r_string>::push_back(const std::string& value) {
-#if CPP4R_HAS_CXX20
-  while (this->length_ >= this->capacity_) [[unlikely]] {
-#else
-  while (CPP4R_UNLIKELY(this->length_ >= this->capacity_)) {
-#endif
-    this->reserve(this->capacity_ == 0 ? 1 : this->capacity_ * 2);
-  }
+  ensure_capacity();
   set_elt(this->data_, this->length_,
           Rf_mkCharLenCE(value.c_str(), value.size(), CE_UTF8));
   ++this->length_;
@@ -83,13 +77,7 @@ inline void r_vector<r_string>::push_back(const std::string& value) {
 template <>
 template <typename U, typename std::enable_if<std::is_same<U, r_string>::value>::type*>
 inline void r_vector<r_string>::push_back(std::string_view value) {
-#if CPP4R_HAS_CXX20
-  while (this->length_ >= this->capacity_) [[unlikely]] {
-#else
-  while (CPP4R_UNLIKELY(this->length_ >= this->capacity_)) {
-#endif
-    this->reserve(this->capacity_ == 0 ? 1 : this->capacity_ * 2);
-  }
+  ensure_capacity();
   set_elt(this->data_, this->length_,
           Rf_mkCharLenCE(value.data(), static_cast<int>(value.size()), CE_UTF8));
   ++this->length_;

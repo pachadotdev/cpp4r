@@ -80,7 +80,7 @@ class r_vector {
   r_vector(SEXP data);
   r_vector(SEXP data, bool is_altrep);
   r_vector(const r_vector& x);
-  r_vector(r_vector<T>&& x);
+  r_vector(r_vector<T>&& x) noexcept;
   r_vector(const writable::r_vector<T>& x);
 
   r_vector& operator=(const r_vector& rhs);
@@ -267,7 +267,7 @@ class r_vector : public cpp4r::r_vector<T> {
   r_vector(const SEXP& data, bool is_altrep);
   r_vector(SEXP&& data, bool is_altrep);
   r_vector(const r_vector& rhs);
-  r_vector(r_vector&& rhs);
+  r_vector(r_vector&& rhs) noexcept;
   r_vector(const cpp4r::r_vector<T>& rhs);
   r_vector(std::initializer_list<T> il);
   r_vector(std::initializer_list<named_arg> il);
@@ -304,6 +304,13 @@ class r_vector : public cpp4r::r_vector<T> {
   reference at(const r_string& name) const;
 
   void push_back(T value);
+  template <typename U, enable_if_t<std::is_same<T, r_complex>::value &&
+                                        std::is_same<U, std::complex<double>>::value,
+                                    int> = 0>
+  void push_back(const U& value) {
+    ensure_capacity();
+    data_p_[length_++] = Rcomplex{value.real(), value.imag()};
+  }
   template <typename U = T,
             typename std::enable_if<std::is_same<U, r_string>::value>::type* = nullptr>
   void push_back(const std::string& value);  // Pacha: r_string only (#406)
@@ -478,6 +485,7 @@ class r_vector : public cpp4r::r_vector<T> {
   };
 
  private:
+  void ensure_capacity();
   static SEXP reserve_data(SEXP x, bool is_altrep, R_xlen_t size);
   static SEXP resize_data(SEXP x, bool is_altrep, R_xlen_t size);
   static SEXP resize_names(SEXP x, R_xlen_t size);

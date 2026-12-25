@@ -749,6 +749,10 @@ roundtrip_cpp_complexes_ <- function(input) {
 	.Call(`_cpp4rtest_roundtrip_cpp_complexes_`, input)
 }
 
+equal_complexes_ <- function(x, y) {
+	.Call(`_cpp4rtest_equal_complexes_`, x, y)
+}
+
 roundtrip_cpp_integers_ <- function(input) {
 	.Call(`_cpp4rtest_roundtrip_cpp_integers_`, input)
 }
