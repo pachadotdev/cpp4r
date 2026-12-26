@@ -95,14 +95,8 @@ calibrate <- function(case, f, targets) {
 }
 
 regression_worker <- function(build, case, phase, sizes, runs, profile = NULL) {
-  if (!is.null(build$dll)) {
-    dll <- dyn.load(build$dll)
-    symbol <- getNativeSymbolInfo(paste0("reg_", case$symbol), PACKAGE = dll)
-    f <- function(...) .Call(symbol, ...)
-  } else {
-    ns <- loadNamespace(build$package, lib.loc = build$library)
-    f <- getExportedValue(ns, case$symbol)
-  }
+  ns <- loadNamespace(build$package, lib.loc = build$library)
+  f <- getExportedValue(ns, case$symbol)
   warm <- make_benchmark(case$benchmark, max(32L, case$step), f)
   warm()
   rm(warm)
@@ -136,34 +130,25 @@ run_r <- function(args) {
   if (status != 0L) stop("R ", paste(args, collapse = " "), " failed")
 }
 
-build_cpp4r <- function(work, name, headers, version) {
-  force(version)
-  path <- file.path(work, name)
-  dir.create(path)
-  source <- "regression-cpp4r.cpp"
-  stopifnot(file.copy(file.path("scripts", source), path))
-  flags <- paste0("-I", shQuote(normalizePath(headers)), " -I",
-                  shQuote(normalizePath("cpp4rtest/src")))
-  old <- setwd(path)
-  on.exit(setwd(old), add = TRUE)
-  old_flags <- Sys.getenv("PKG_CPPFLAGS", unset = NA_character_)
-  on.exit(if (is.na(old_flags)) Sys.unsetenv("PKG_CPPFLAGS") else
-    Sys.setenv(PKG_CPPFLAGS = old_flags), add = TRUE)
-  Sys.setenv(PKG_CPPFLAGS = flags)
-  run_r(c("CMD", "SHLIB", source))
-  list(version = version, dll = file.path(path, paste0("regression-cpp4r", .Platform$dynlib.ext)))
-}
-
-build_side <- function(work, dependency, package) {
-  if (!requireNamespace(dependency, quietly = TRUE)) {
+build_bench <- function(lib, dependency, package) {
+  locations <- if (dependency == "cpp4r") lib else .libPaths()
+  dependency_path <- find.package(dependency, lib.loc = locations, quiet = TRUE)
+  if (!length(dependency_path)) {
     stop("Install '", dependency, "' to run regression")
   }
-  path <- file.path(work, package)
-  lib <- file.path(work, paste0(package, "-library"))
-  dir.create(lib)
-  stopifnot(file.copy(package, work, recursive = TRUE))
-  run_r(c("CMD", "INSTALL", "--preclean", "--no-multiarch", "-l", shQuote(lib), shQuote(path)))
-  list(version = as.character(packageVersion(dependency)), package = package, library = lib)
+  version <- as.character(packageVersion(dependency, lib.loc = dirname(dependency_path)))
+  message("Building ", package, " against ", dependency, " ", version, " at ", dependency_path)
+  src <- tempfile("benchmark-source-", tmpdir = dirname(lib))
+  dir.create(src)
+  stopifnot(file.copy(package, src, recursive = TRUE))
+
+  # The child installer resolves LinkingTo using the library for this variant first.
+  old <- Sys.getenv("R_LIBS", unset = NA_character_)
+  on.exit(if (is.na(old)) Sys.unsetenv("R_LIBS") else Sys.setenv(R_LIBS = old))
+  Sys.setenv(R_LIBS = paste(unique(c(lib, .libPaths())), collapse = .Platform$path.sep))
+  run_r(c("CMD", "INSTALL", "--preclean", "--no-multiarch", "-l", shQuote(lib),
+          shQuote(file.path(src, package))))
+  list(version = version, package = package, library = lib)
 }
 
 read_count <- function(name, default) {
@@ -189,19 +174,20 @@ main <- function() {
   dir.create(work)
   on.exit(unlink(work, recursive = TRUE))
 
-  cran <- file.path(work, "cran-library")
-  dir.create(cran)
+  libs <- setNames(file.path(work, c("current", "cran", "cpp11", "Rcpp")),
+                   c("current", "cran", "cpp11", "Rcpp"))
+  for (lib in libs) dir.create(lib)
+  run_r(c("CMD", "INSTALL", "--no-multiarch", "-l", shQuote(libs[["current"]]), "."))
   repo <- Sys.getenv("CPP4R_REGRESSION_CRAN", "https://cloud.r-project.org")
-  utils::install.packages("cpp4r", lib = cran, repos = repo, type = "source")
-  cran_headers <- file.path(cran, "cpp4r", "include")
-  if (!dir.exists(cran_headers)) stop("Could not install cpp4r from ", repo)
+  utils::install.packages("cpp4r", lib = libs[["cran"]], repos = repo, type = "source")
+  if (!dir.exists(file.path(libs[["cran"]], "cpp4r", "include"))) {
+    stop("Could not install cpp4r from ", repo)
+  }
   builds <- list(
-    cpp4r_current = build_cpp4r(work, "current", "inst/include",
-                              read.dcf("DESCRIPTION", fields = "Version")[[1L]]),
-    cpp4r_cran = build_cpp4r(work, "cran", cran_headers,
-                           as.character(packageVersion("cpp4r", lib.loc = cran))),
-    cpp11 = build_side(work, "cpp11", "cpp11test"),
-    Rcpp = build_side(work, "Rcpp", "Rcpptest")
+    cpp4r_current = build_bench(libs[["current"]], "cpp4r", "cpp4rbench"),
+    cpp4r_cran = build_bench(libs[["cran"]], "cpp4r", "cpp4rbench"),
+    cpp11 = build_bench(libs[["cpp11"]], "cpp11", "cpp11bench"),
+    Rcpp = build_bench(libs[["Rcpp"]], "Rcpp", "Rcppbench")
   )
 
   records <- list()

@@ -1,2 +1,0 @@
-useDynLib(cpp11test, .registration = TRUE)
-exportPattern("^[[:alpha:]]")

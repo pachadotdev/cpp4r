@@ -1,11 +1,11 @@
 # Regression benchmarks
 
 Run `make regression` from the repository root with a C++ toolchain and the
-R packages `cpp11` and `Rcpp` installed. The runner downloads the CRAN release
-of cpp4r into a temporary library, then builds the same benchmark kernels
-against its headers and the checkout's `inst/include`. The cpp11 and Rcpp
-kernels come from the local `cpp11test` and `Rcpptest` harnesses. Builds do not
-change the vendored headers or installed packages.
+R packages `cpp11` and `Rcpp` installed. The runner installs the checkout and the
+CRAN release of cpp4r into separate temporary libraries, then installs
+`cpp4rbench` into each. Its `LinkingTo: cpp4r` uses the installed headers from
+that library. `cpp4rbench` has no vendored headers and does not compile or
+modify `cpp4rtest`. The other kernels come from `cpp11bench` and `Rcppbench`.
 
 For each scalable four-way workload, the runner adjusts the input size to
 target approximately 0.1, 0.2, 0.3, 0.4, and 0.5 seconds **per call** on current
@@ -49,11 +49,11 @@ raising it can require substantially more RAM.
 
 ## Bindings
 
-If you change the C++ function signatures in the test packages, regenerate
+If you change the C++ function signatures in the benchmark packages, regenerate
 their checked-in bindings from the root:
 
 ```sh
-Rscript -e 'tinydev::pkg_register("cpp4rtest"); tinydev::pkg_document("cpp4rtest")'
-Rscript -e 'cpp11::cpp_register("cpp11test")'
-Rscript -e 'Rcpp::compileAttributes("Rcpptest")'
+Rscript -e 'cpp4r::register("cpp4rbench")'
+Rscript -e 'cpp11::cpp_register("cpp11bench")'
+Rscript -e 'Rcpp::compileAttributes("Rcppbench")'
 ```

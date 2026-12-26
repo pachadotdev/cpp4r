@@ -1,0 +1,10 @@
+Package: cpp4rbench
+Title: 'cpp4r' Kernels for the Regression Benchmarks
+Version: 0.1.0
+Authors@R: person("Mauricio", "Vargas Sepulveda",
+    email = "m.vargas.sepulveda@gmail.com", role = c("aut", "cre"))
+Description: Implements the shared regression benchmarks using the public
+    interfaces available in both the current and released versions of cpp4r.
+License: Apache License (>= 2)
+Encoding: UTF-8
+LinkingTo: cpp4r

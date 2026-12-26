@@ -13,8 +13,9 @@
 ^docs$
 ^example-packages$
 ^cpp4rtest$
-^cpp11test$
-^Rcpptest$
+^cpp4rbench$
+^cpp11bench$
+^Rcppbench$
 ^check-docker$
 ^scripts$
 ^regression$

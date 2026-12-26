@@ -12,7 +12,7 @@ Rcpp::Rostream<false>& Rcpp::Rcerr = Rcpp::Rcpp_cerr_get();
 
 // sum_dbl_for_
 double sum_dbl_for_(NumericVector x);
-RcppExport SEXP _Rcpptest_sum_dbl_for_(SEXP xSEXP) {
+RcppExport SEXP _Rcppbench_sum_dbl_for_(SEXP xSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::traits::input_parameter< NumericVector >::type x(xSEXP);
@@ -22,7 +22,7 @@ END_RCPP
 }
 // sum_dbl_foreach_
 double sum_dbl_foreach_(NumericVector x);
-RcppExport SEXP _Rcpptest_sum_dbl_foreach_(SEXP xSEXP) {
+RcppExport SEXP _Rcppbench_sum_dbl_foreach_(SEXP xSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::traits::input_parameter< NumericVector >::type x(xSEXP);
@@ -32,7 +32,7 @@ END_RCPP
 }
 // sum_int_for_
 double sum_int_for_(IntegerVector x);
-RcppExport SEXP _Rcpptest_sum_int_for_(SEXP xSEXP) {
+RcppExport SEXP _Rcppbench_sum_int_for_(SEXP xSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::traits::input_parameter< IntegerVector >::type x(xSEXP);
@@ -42,7 +42,7 @@ END_RCPP
 }
 // sum_int_foreach_
 double sum_int_foreach_(IntegerVector x);
-RcppExport SEXP _Rcpptest_sum_int_foreach_(SEXP xSEXP) {
+RcppExport SEXP _Rcppbench_sum_int_foreach_(SEXP xSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::traits::input_parameter< IntegerVector >::type x(xSEXP);
@@ -52,7 +52,7 @@ END_RCPP
 }
 // add_vec_for_
 NumericVector add_vec_for_(NumericVector x, double num);
-RcppExport SEXP _Rcpptest_add_vec_for_(SEXP xSEXP, SEXP numSEXP) {
+RcppExport SEXP _Rcppbench_add_vec_for_(SEXP xSEXP, SEXP numSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::traits::input_parameter< NumericVector >::type x(xSEXP);
@@ -63,7 +63,7 @@ END_RCPP
 }
 // grow_
 NumericVector grow_(R_xlen_t n);
-RcppExport SEXP _Rcpptest_grow_(SEXP nSEXP) {
+RcppExport SEXP _Rcppbench_grow_(SEXP nSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::traits::input_parameter< R_xlen_t >::type n(nSEXP);
@@ -73,7 +73,7 @@ END_RCPP
 }
 // grow_preallocated_
 NumericVector grow_preallocated_(R_xlen_t n);
-RcppExport SEXP _Rcpptest_grow_preallocated_(SEXP nSEXP) {
+RcppExport SEXP _Rcppbench_grow_preallocated_(SEXP nSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::traits::input_parameter< R_xlen_t >::type n(nSEXP);
@@ -83,7 +83,7 @@ END_RCPP
 }
 // col_sums_
 NumericVector col_sums_(NumericMatrix x);
-RcppExport SEXP _Rcpptest_col_sums_(SEXP xSEXP) {
+RcppExport SEXP _Rcppbench_col_sums_(SEXP xSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::traits::input_parameter< NumericMatrix >::type x(xSEXP);
@@ -93,7 +93,7 @@ END_RCPP
 }
 // row_sums_
 NumericVector row_sums_(NumericMatrix x);
-RcppExport SEXP _Rcpptest_row_sums_(SEXP xSEXP) {
+RcppExport SEXP _Rcppbench_row_sums_(SEXP xSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::traits::input_parameter< NumericMatrix >::type x(xSEXP);
@@ -103,7 +103,7 @@ END_RCPP
 }
 // matrix_add_
 NumericMatrix matrix_add_(const NumericMatrix& x, const NumericMatrix& y);
-RcppExport SEXP _Rcpptest_matrix_add_(SEXP xSEXP, SEXP ySEXP) {
+RcppExport SEXP _Rcppbench_matrix_add_(SEXP xSEXP, SEXP ySEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::traits::input_parameter< const NumericMatrix& >::type x(xSEXP);
@@ -114,7 +114,7 @@ END_RCPP
 }
 // sum_cplx_foreach_
 Rcomplex sum_cplx_foreach_(ComplexVector x);
-RcppExport SEXP _Rcpptest_sum_cplx_foreach_(SEXP xSEXP) {
+RcppExport SEXP _Rcppbench_sum_cplx_foreach_(SEXP xSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::traits::input_parameter< ComplexVector >::type x(xSEXP);
@@ -124,7 +124,7 @@ END_RCPP
 }
 // complex_add_
 ComplexVector complex_add_(ComplexVector x, ComplexVector y);
-RcppExport SEXP _Rcpptest_complex_add_(SEXP xSEXP, SEXP ySEXP) {
+RcppExport SEXP _Rcppbench_complex_add_(SEXP xSEXP, SEXP ySEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::traits::input_parameter< ComplexVector >::type x(xSEXP);
@@ -135,7 +135,7 @@ END_RCPP
 }
 // grow_cplx_
 ComplexVector grow_cplx_(R_xlen_t n);
-RcppExport SEXP _Rcpptest_grow_cplx_(SEXP nSEXP) {
+RcppExport SEXP _Rcppbench_grow_cplx_(SEXP nSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::traits::input_parameter< R_xlen_t >::type n(nSEXP);
@@ -145,7 +145,7 @@ END_RCPP
 }
 // negate_logical_
 LogicalVector negate_logical_(LogicalVector x);
-RcppExport SEXP _Rcpptest_negate_logical_(SEXP xSEXP) {
+RcppExport SEXP _Rcppbench_negate_logical_(SEXP xSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::traits::input_parameter< LogicalVector >::type x(xSEXP);
@@ -155,7 +155,7 @@ END_RCPP
 }
 // raw_xor_
 RawVector raw_xor_(RawVector x, RawVector mask);
-RcppExport SEXP _Rcpptest_raw_xor_(SEXP xSEXP, SEXP maskSEXP) {
+RcppExport SEXP _Rcppbench_raw_xor_(SEXP xSEXP, SEXP maskSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::traits::input_parameter< RawVector >::type x(xSEXP);
@@ -166,7 +166,7 @@ END_RCPP
 }
 // grow_strings_
 CharacterVector grow_strings_(R_xlen_t n, int seed);
-RcppExport SEXP _Rcpptest_grow_strings_(SEXP nSEXP, SEXP seedSEXP) {
+RcppExport SEXP _Rcppbench_grow_strings_(SEXP nSEXP, SEXP seedSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::traits::input_parameter< R_xlen_t >::type n(nSEXP);
@@ -177,7 +177,7 @@ END_RCPP
 }
 // assign_
 CharacterVector assign_(R_xlen_t n, int seed);
-RcppExport SEXP _Rcpptest_assign_(SEXP nSEXP, SEXP seedSEXP) {
+RcppExport SEXP _Rcppbench_assign_(SEXP nSEXP, SEXP seedSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::traits::input_parameter< R_xlen_t >::type n(nSEXP);
@@ -188,7 +188,7 @@ END_RCPP
 }
 // pairlist_to_list_
 SEXP pairlist_to_list_(SEXP x);
-RcppExport SEXP _Rcpptest_pairlist_to_list_(SEXP xSEXP) {
+RcppExport SEXP _Rcppbench_pairlist_to_list_(SEXP xSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::traits::input_parameter< SEXP >::type x(xSEXP);
@@ -198,7 +198,7 @@ END_RCPP
 }
 // list_of_strings_
 List list_of_strings_();
-RcppExport SEXP _Rcpptest_list_of_strings_() {
+RcppExport SEXP _Rcppbench_list_of_strings_() {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     rcpp_result_gen = Rcpp::wrap(list_of_strings_());
@@ -207,7 +207,7 @@ END_RCPP
 }
 // named_list_push_back_
 List named_list_push_back_();
-RcppExport SEXP _Rcpptest_named_list_push_back_() {
+RcppExport SEXP _Rcppbench_named_list_push_back_() {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     rcpp_result_gen = Rcpp::wrap(named_list_push_back_());
@@ -216,7 +216,7 @@ END_RCPP
 }
 // ordered_map_to_list_
 List ordered_map_to_list_(NumericVector x);
-RcppExport SEXP _Rcpptest_ordered_map_to_list_(SEXP xSEXP) {
+RcppExport SEXP _Rcppbench_ordered_map_to_list_(SEXP xSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::traits::input_parameter< NumericVector >::type x(xSEXP);
@@ -226,7 +226,7 @@ END_RCPP
 }
 // unordered_map_to_list_
 List unordered_map_to_list_(NumericVector x);
-RcppExport SEXP _Rcpptest_unordered_map_to_list_(SEXP xSEXP) {
+RcppExport SEXP _Rcppbench_unordered_map_to_list_(SEXP xSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::traits::input_parameter< NumericVector >::type x(xSEXP);
@@ -236,7 +236,7 @@ END_RCPP
 }
 // data_frame_
 List data_frame_();
-RcppExport SEXP _Rcpptest_data_frame_() {
+RcppExport SEXP _Rcppbench_data_frame_() {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     rcpp_result_gen = Rcpp::wrap(data_frame_());
@@ -245,7 +245,7 @@ END_RCPP
 }
 // findInterval2
 IntegerVector findInterval2(NumericVector x, NumericVector breaks);
-RcppExport SEXP _Rcpptest_findInterval2(SEXP xSEXP, SEXP breaksSEXP) {
+RcppExport SEXP _Rcppbench_findInterval2(SEXP xSEXP, SEXP breaksSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::traits::input_parameter< NumericVector >::type x(xSEXP);
@@ -256,7 +256,7 @@ END_RCPP
 }
 // find_name_pos_
 int find_name_pos_(NumericVector x, std::string name);
-RcppExport SEXP _Rcpptest_find_name_pos_(SEXP xSEXP, SEXP nameSEXP) {
+RcppExport SEXP _Rcppbench_find_name_pos_(SEXP xSEXP, SEXP nameSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::traits::input_parameter< NumericVector >::type x(xSEXP);
@@ -267,7 +267,7 @@ END_RCPP
 }
 // env_get_int_
 int env_get_int_(Environment env, std::string name);
-RcppExport SEXP _Rcpptest_env_get_int_(SEXP envSEXP, SEXP nameSEXP) {
+RcppExport SEXP _Rcppbench_env_get_int_(SEXP envSEXP, SEXP nameSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::traits::input_parameter< Environment >::type env(envSEXP);
@@ -278,7 +278,7 @@ END_RCPP
 }
 // protect_one_
 void protect_one_(SEXP x, int n);
-RcppExport SEXP _Rcpptest_protect_one_(SEXP xSEXP, SEXP nSEXP) {
+RcppExport SEXP _Rcppbench_protect_one_(SEXP xSEXP, SEXP nSEXP) {
 BEGIN_RCPP
     Rcpp::traits::input_parameter< SEXP >::type x(xSEXP);
     Rcpp::traits::input_parameter< int >::type n(nSEXP);
@@ -288,7 +288,7 @@ END_RCPP
 }
 // nullable_extptr_1
 SEXP nullable_extptr_1();
-RcppExport SEXP _Rcpptest_nullable_extptr_1() {
+RcppExport SEXP _Rcppbench_nullable_extptr_1() {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     rcpp_result_gen = Rcpp::wrap(nullable_extptr_1());
@@ -297,7 +297,7 @@ END_RCPP
 }
 // weak_ref_make_alive_
 bool weak_ref_make_alive_(SEXP key, SEXP value);
-RcppExport SEXP _Rcpptest_weak_ref_make_alive_(SEXP keySEXP, SEXP valueSEXP) {
+RcppExport SEXP _Rcppbench_weak_ref_make_alive_(SEXP keySEXP, SEXP valueSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::traits::input_parameter< SEXP >::type key(keySEXP);
@@ -308,39 +308,39 @@ END_RCPP
 }
 
 static const R_CallMethodDef CallEntries[] = {
-    {"_Rcpptest_sum_dbl_for_", (DL_FUNC) &_Rcpptest_sum_dbl_for_, 1},
-    {"_Rcpptest_sum_dbl_foreach_", (DL_FUNC) &_Rcpptest_sum_dbl_foreach_, 1},
-    {"_Rcpptest_sum_int_for_", (DL_FUNC) &_Rcpptest_sum_int_for_, 1},
-    {"_Rcpptest_sum_int_foreach_", (DL_FUNC) &_Rcpptest_sum_int_foreach_, 1},
-    {"_Rcpptest_add_vec_for_", (DL_FUNC) &_Rcpptest_add_vec_for_, 2},
-    {"_Rcpptest_grow_", (DL_FUNC) &_Rcpptest_grow_, 1},
-    {"_Rcpptest_grow_preallocated_", (DL_FUNC) &_Rcpptest_grow_preallocated_, 1},
-    {"_Rcpptest_col_sums_", (DL_FUNC) &_Rcpptest_col_sums_, 1},
-    {"_Rcpptest_row_sums_", (DL_FUNC) &_Rcpptest_row_sums_, 1},
-    {"_Rcpptest_matrix_add_", (DL_FUNC) &_Rcpptest_matrix_add_, 2},
-    {"_Rcpptest_sum_cplx_foreach_", (DL_FUNC) &_Rcpptest_sum_cplx_foreach_, 1},
-    {"_Rcpptest_complex_add_", (DL_FUNC) &_Rcpptest_complex_add_, 2},
-    {"_Rcpptest_grow_cplx_", (DL_FUNC) &_Rcpptest_grow_cplx_, 1},
-    {"_Rcpptest_negate_logical_", (DL_FUNC) &_Rcpptest_negate_logical_, 1},
-    {"_Rcpptest_raw_xor_", (DL_FUNC) &_Rcpptest_raw_xor_, 2},
-    {"_Rcpptest_grow_strings_", (DL_FUNC) &_Rcpptest_grow_strings_, 2},
-    {"_Rcpptest_assign_", (DL_FUNC) &_Rcpptest_assign_, 2},
-    {"_Rcpptest_pairlist_to_list_", (DL_FUNC) &_Rcpptest_pairlist_to_list_, 1},
-    {"_Rcpptest_list_of_strings_", (DL_FUNC) &_Rcpptest_list_of_strings_, 0},
-    {"_Rcpptest_named_list_push_back_", (DL_FUNC) &_Rcpptest_named_list_push_back_, 0},
-    {"_Rcpptest_ordered_map_to_list_", (DL_FUNC) &_Rcpptest_ordered_map_to_list_, 1},
-    {"_Rcpptest_unordered_map_to_list_", (DL_FUNC) &_Rcpptest_unordered_map_to_list_, 1},
-    {"_Rcpptest_data_frame_", (DL_FUNC) &_Rcpptest_data_frame_, 0},
-    {"_Rcpptest_findInterval2", (DL_FUNC) &_Rcpptest_findInterval2, 2},
-    {"_Rcpptest_find_name_pos_", (DL_FUNC) &_Rcpptest_find_name_pos_, 2},
-    {"_Rcpptest_env_get_int_", (DL_FUNC) &_Rcpptest_env_get_int_, 2},
-    {"_Rcpptest_protect_one_", (DL_FUNC) &_Rcpptest_protect_one_, 2},
-    {"_Rcpptest_nullable_extptr_1", (DL_FUNC) &_Rcpptest_nullable_extptr_1, 0},
-    {"_Rcpptest_weak_ref_make_alive_", (DL_FUNC) &_Rcpptest_weak_ref_make_alive_, 2},
+    {"_Rcppbench_sum_dbl_for_", (DL_FUNC) &_Rcppbench_sum_dbl_for_, 1},
+    {"_Rcppbench_sum_dbl_foreach_", (DL_FUNC) &_Rcppbench_sum_dbl_foreach_, 1},
+    {"_Rcppbench_sum_int_for_", (DL_FUNC) &_Rcppbench_sum_int_for_, 1},
+    {"_Rcppbench_sum_int_foreach_", (DL_FUNC) &_Rcppbench_sum_int_foreach_, 1},
+    {"_Rcppbench_add_vec_for_", (DL_FUNC) &_Rcppbench_add_vec_for_, 2},
+    {"_Rcppbench_grow_", (DL_FUNC) &_Rcppbench_grow_, 1},
+    {"_Rcppbench_grow_preallocated_", (DL_FUNC) &_Rcppbench_grow_preallocated_, 1},
+    {"_Rcppbench_col_sums_", (DL_FUNC) &_Rcppbench_col_sums_, 1},
+    {"_Rcppbench_row_sums_", (DL_FUNC) &_Rcppbench_row_sums_, 1},
+    {"_Rcppbench_matrix_add_", (DL_FUNC) &_Rcppbench_matrix_add_, 2},
+    {"_Rcppbench_sum_cplx_foreach_", (DL_FUNC) &_Rcppbench_sum_cplx_foreach_, 1},
+    {"_Rcppbench_complex_add_", (DL_FUNC) &_Rcppbench_complex_add_, 2},
+    {"_Rcppbench_grow_cplx_", (DL_FUNC) &_Rcppbench_grow_cplx_, 1},
+    {"_Rcppbench_negate_logical_", (DL_FUNC) &_Rcppbench_negate_logical_, 1},
+    {"_Rcppbench_raw_xor_", (DL_FUNC) &_Rcppbench_raw_xor_, 2},
+    {"_Rcppbench_grow_strings_", (DL_FUNC) &_Rcppbench_grow_strings_, 2},
+    {"_Rcppbench_assign_", (DL_FUNC) &_Rcppbench_assign_, 2},
+    {"_Rcppbench_pairlist_to_list_", (DL_FUNC) &_Rcppbench_pairlist_to_list_, 1},
+    {"_Rcppbench_list_of_strings_", (DL_FUNC) &_Rcppbench_list_of_strings_, 0},
+    {"_Rcppbench_named_list_push_back_", (DL_FUNC) &_Rcppbench_named_list_push_back_, 0},
+    {"_Rcppbench_ordered_map_to_list_", (DL_FUNC) &_Rcppbench_ordered_map_to_list_, 1},
+    {"_Rcppbench_unordered_map_to_list_", (DL_FUNC) &_Rcppbench_unordered_map_to_list_, 1},
+    {"_Rcppbench_data_frame_", (DL_FUNC) &_Rcppbench_data_frame_, 0},
+    {"_Rcppbench_findInterval2", (DL_FUNC) &_Rcppbench_findInterval2, 2},
+    {"_Rcppbench_find_name_pos_", (DL_FUNC) &_Rcppbench_find_name_pos_, 2},
+    {"_Rcppbench_env_get_int_", (DL_FUNC) &_Rcppbench_env_get_int_, 2},
+    {"_Rcppbench_protect_one_", (DL_FUNC) &_Rcppbench_protect_one_, 2},
+    {"_Rcppbench_nullable_extptr_1", (DL_FUNC) &_Rcppbench_nullable_extptr_1, 0},
+    {"_Rcppbench_weak_ref_make_alive_", (DL_FUNC) &_Rcppbench_weak_ref_make_alive_, 2},
     {NULL, NULL, 0}
 };
 
-RcppExport void R_init_Rcpptest(DllInfo *dll) {
+RcppExport void R_init_Rcppbench(DllInfo *dll) {
     R_registerRoutines(dll, NULL, CallEntries, NULL, NULL);
     R_useDynamicSymbols(dll, FALSE);
 }

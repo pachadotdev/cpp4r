@@ -1,10 +1,9 @@
-Package: cpp11test
+Package: cpp11bench
 Title: 'cpp11' Implementations for the 'cpp4r' Regression Benchmarks
 Version: 0.1.0
 Authors@R: person("Mauricio", "Vargas Sepulveda",
     email = "m.vargas.sepulveda@gmail.com", role = c("aut", "cre"))
-Description: Implements the non-complex subset of the cpp4rtest performance
-    benchmarks using cpp11.
+Description: Implements regression benchmark kernels using cpp11.
 License: Apache License (>= 2)
 Encoding: UTF-8
 LinkingTo: cpp11
