@@ -84,10 +84,7 @@ class pairlist {
   //
   // For `...`, Rf_findVar(R_DotsSymbol, env) returns R_MissingArg when there are
   // no arguments. This is treated as an empty pairlist.
-  explicit pairlist(SEXP data)
-      : data_(validate(data)), protect_(detail::store::insert(data_)) {}
-
-  ~pairlist() { detail::store::release(protect_); }
+  explicit pairlist(SEXP data) : data_(validate(data)) {}
 
   const_iterator begin() const noexcept { return const_iterator(data_); }
   const_iterator end() const noexcept { return const_iterator(R_NilValue); }
@@ -107,8 +104,7 @@ class pairlist {
   operator SEXP() const noexcept { return data_; }
 
  private:
-  SEXP data_;
-  SEXP protect_;
+  sexp data_;
 
   static SEXP validate(SEXP x) {
     // R_MissingArg is returned by findVar(R_DotsSymbol, env) when `...` is empty.

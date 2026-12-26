@@ -46,3 +46,15 @@ local({
   expect_identical(result, expected)
   expect_identical(Encoding(result[[1L]]), "UTF-8")
 })
+
+local({
+  assign_utf8 <- cpp4rtest:::assign_utf8_range_
+  text <- intToUtf8(c(99L, 97L, 102L, 233L))
+  x <- c("stay", "old", NA_character_, "last")
+  expect_identical(assign_utf8(x, 1L, c(text, "")), c("stay", text, "", "last"))
+  expect_identical(x, c("stay", "old", NA_character_, "last"))
+  expect_identical(assign_utf8(x, 4L, character()), x)
+  expect_error(assign_utf8(x, 3L, c("one", "two")), "exceeds")
+  expect_error(assign_utf8(x, -1L, "one"), "exceeds")
+  expect_identical(assign_(513L, 42L), grow_strings_(513L, 42L))
+})

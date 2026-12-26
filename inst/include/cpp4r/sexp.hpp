@@ -15,7 +15,7 @@ namespace cpp4r {
 class sexp {
  private:
   SEXP data_ = R_NilValue;
-  SEXP preserve_token_ = R_NilValue;
+  detail::store::token preserve_token_ = detail::store::no_token;
 
  public:
   sexp() noexcept = default;
@@ -49,15 +49,25 @@ class sexp {
     preserve_token_ = rhs.preserve_token_;
 
     rhs.data_ = R_NilValue;
-    rhs.preserve_token_ = R_NilValue;
+    rhs.preserve_token_ = detail::store::no_token;
   }
 
   sexp& operator=(const sexp& rhs) {
+    if (this == &rhs) return *this;
+    const auto token = detail::store::insert(rhs.data_);
     detail::store::release(preserve_token_);
-
     data_ = rhs.data_;
-    preserve_token_ = detail::store::insert(data_);
+    preserve_token_ = token;
+    return *this;
+  }
 
+  sexp& operator=(sexp&& rhs) noexcept {
+    if (this == &rhs) return *this;
+    detail::store::release(preserve_token_);
+    data_ = rhs.data_;
+    preserve_token_ = rhs.preserve_token_;
+    rhs.data_ = R_NilValue;
+    rhs.preserve_token_ = detail::store::no_token;
     return *this;
   }
 

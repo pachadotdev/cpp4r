@@ -64,8 +64,8 @@ class r_vector {
   SEXP data_ = R_NilValue;
   underlying_type* data_p_ = nullptr;  // Frequently accessed with data_
   R_xlen_t length_ = 0;                // Frequently accessed with data_p_
-  SEXP protect_ = R_NilValue;          // Less frequently accessed
-  bool is_altrep_ = false;             // Rarely accessed in hot paths
+  detail::store::token protect_ = detail::store::no_token;
+  bool is_altrep_ = false;  // Rarely accessed in hot paths
 
  public:
   typedef ptrdiff_t difference_type;

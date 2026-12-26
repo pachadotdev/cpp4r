@@ -2,6 +2,7 @@
 
 #include <initializer_list>
 #include <string>
+#include <vector>
 
 #include "cpp4r/R.hpp"
 #include "cpp4r/as.hpp"
@@ -144,6 +145,27 @@ CPP4R_NODISCARD inline strings strings_from_utf8(std::initializer_list<const cha
     if (value == nullptr) throw std::invalid_argument("Null UTF-8 string");
   }
   return strings(as_sexp(x));
+}
+
+// Assign a contiguous range with the same UTF-8 conversion as the string proxy.
+inline void assign_utf8(strings& dst, R_xlen_t offset,
+                        const std::vector<std::string>& values) {
+  if (offset < 0 || offset > dst.size() ||
+      values.size() > static_cast<size_t>(dst.size() - offset)) {
+    throw std::out_of_range("UTF-8 assignment exceeds the string vector bounds");
+  }
+  if (values.empty()) return;
+
+  const SEXP data = dst.data();
+  const bool altrep = ALTREP(data);
+  unwind_protect([&] {
+    for (const auto& value : values) {
+      SEXP ch = Rf_mkCharCE(value.c_str(), CE_UTF8);
+      if (altrep) PROTECT(ch);
+      SET_STRING_ELT(data, offset++, ch);
+      if (altrep) UNPROTECT(1);
+    }
+  });
 }
 
 template <typename T>

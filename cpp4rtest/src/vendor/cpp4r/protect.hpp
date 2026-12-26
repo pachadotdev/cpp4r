@@ -5,6 +5,7 @@
 #include <stdexcept>  // for std::runtime_error
 #include <string>     // for string, basic_string
 #include <tuple>      // for tuple, make_tuple, std::apply (C++17)
+#include <vector>
 
 // C++14+: std::index_sequence and std::make_index_sequence
 #if CPP4R_HAS_CXX14
@@ -30,18 +31,9 @@ class unwind_exception : public std::exception {
   unwind_exception(SEXP token_) : token(token_) {}
 };
 
-// Unwind Protection from C longjmp's, like those used in R error handling
-//
-// @param code The code to which needs to be protected, as a nullary callable
-template <typename Fun, typename = typename std::enable_if<std::is_same<
-                            decltype(std::declval<Fun&&>()()), SEXP>::value>::type>
-SEXP unwind_protect(Fun&& code) {
-  static SEXP token = [] {
-    SEXP res = R_MakeUnwindCont();
-    R_PreserveObject(res);
-    return res;
-  }();
-
+namespace detail {
+template <typename Fun>
+SEXP unwind_protect_with_token(Fun&& code, SEXP token) {
   std::jmp_buf jmpbuf;
   if (setjmp(jmpbuf)) {
     throw unwind_exception(token);
@@ -69,6 +61,19 @@ SEXP unwind_protect(Fun&& code) {
   SETCAR(token, R_NilValue);
 
   return res;
+}
+}  // namespace detail
+
+// Unwind protection from C longjmp's, like those used in R error handling.
+template <typename Fun, typename = typename std::enable_if<std::is_same<
+                            decltype(std::declval<Fun&&>()()), SEXP>::value>::type>
+SEXP unwind_protect(Fun&& code) {
+  static SEXP token = [] {
+    SEXP res = R_MakeUnwindCont();
+    R_PreserveObject(res);
+    return res;
+  }();
+  return detail::unwind_protect_with_token(std::forward<Fun>(code), token);
 }
 
 template <typename Fun, typename = typename std::enable_if<std::is_same<
@@ -239,124 +244,96 @@ void warning(std::string_view fmt, Args... args) {
 
 namespace detail {
 
-// A doubly-linked list of preserved objects, allowing O(1) insertion/release of objects
-// compared to O(N preserved) with `R_PreserveObject()` and `R_ReleaseObject()`.
-//
-// We let R manage the memory of the list itself by calling `R_PreserveObject()` on it.
-//
-// cpp4r being a header only library makes creating a "global" preserve list a bit tricky.
-// The trick we use here is that static local variables in inline extern functions are
-// guaranteed by the standard to be unique across the whole program. Inline functions are
-// extern by default, but `static inline` functions are not, so do not change these
-// functions to `static`. If we did that, we would end up having one preserve list per
-// compilation unit instead. As it stands today, we are fairly confident that we have 1
-// preserve list per package, which seems to work nicely.
-// https://stackoverflow.com/questions/185624/what-happens-to-static-variables-in-inline-functions
-// https://stackoverflow.com/questions/51612866/global-variables-in-header-only-library
-// https://github.com/r-lib/cpp4r/issues/330
-//
-// > A static local variable in an extern inline function always refers to the
-//   same object. 7.1.2/4 - C++98/C++14 (n3797)
+// The inline accessor shares one pool across translation units; only its R
+// vector contains object references. Slot indices remain valid across growth.
 namespace store {
 
-inline int& get_counter() {
-  static int counter = 0;
-  return counter;
+using token = R_xlen_t;
+constexpr token no_token = -1;
+
+struct root_pool {
+  SEXP values = nullptr;
+  token* free_next = nullptr;
+  token capacity = 0;
+  token free_head = no_token;
+  R_xlen_t live = 0;
+};
+
+inline root_pool& pool() {
+  static root_pool state;
+  return state;
 }
 
-inline SEXP& get_root() {
-  static SEXP root = []() {
-    // Index 0: Active list head
-    // Index 1: Free list head
-    SEXP r = Rf_allocVector(VECSXP, 2);
-    R_PreserveObject(r);
-    return r;
-  }();
-  return root;
-}
-
-CPP4R_ALWAYS_INLINE SEXP insert(SEXP x) {
-  if (CPP4R_UNLIKELY(x == R_NilValue)) {
-    return R_NilValue;
+CPP4R_NOINLINE inline void grow(root_pool& state, SEXP x) {
+  if (state.capacity == R_XLEN_T_MAX) throw std::length_error("Protection store is full");
+  const token size = state.capacity == 0 ? 64
+                     : state.capacity > R_XLEN_T_MAX / 2 ? R_XLEN_T_MAX
+                                                       : state.capacity * 2;
+  // Keep allocation and the vector's static initialization off the hot path.
+  static std::vector<token> links;
+  if (static_cast<size_t>(size) > links.size()) {
+    links.resize(static_cast<size_t>(size));
+    state.free_next = links.data();
   }
 
-  // Protect x because it might be an unprotected result from allocVector
   PROTECT(x);
-
-  SEXP root = get_root();
-  SEXP free_head = VECTOR_ELT(root, 1);
-  SEXP node;
-
-  if (CPP4R_LIKELY(free_head != R_NilValue)) {
-    node = free_head;
-    // Remove from free list
-    SET_VECTOR_ELT(root, 1, CDR(node));
-  } else {
-    // Node structure: [prev (TAG), data (CAR), next (CDR)]
-    node = Rf_cons(R_NilValue, R_NilValue);
-    SET_TAG(node, R_NilValue);
-  }
-
-  PROTECT(node);
-
-  SETCAR(node, x);
-
-  SEXP head = VECTOR_ELT(root, 0);
-
-  SETCDR(node, head);  // next = old_head
-  // prev is already R_NilValue (from cons or release)
-
-  if (head != R_NilValue) {
-    SET_TAG(head, node);  // old_head.prev = node
-  }
-
-  SET_VECTOR_ELT(root, 0, node);  // root.head = node
-
+  // Use a per-call continuation: GC during growth can run a finalizer that
+  // allocates another cpp4r object.
+  SEXP continuation = PROTECT(R_MakeUnwindCont());
+  detail::unwind_protect_with_token([&] {
+    SEXP values = PROTECT(Rf_allocVector(VECSXP, size));
+    R_PreserveObject(values);
+    if (state.capacity < size) {
+      SEXP old = state.values;
+      for (token i = 0; i < state.capacity; ++i) {
+        SET_VECTOR_ELT(values, i, VECTOR_ELT(old, i));
+      }
+      for (token i = state.capacity; i < size - 1; ++i) {
+        state.free_next[i] = i + 1;
+      }
+      state.free_next[size - 1] = state.free_head;
+      state.free_head = state.capacity;
+      state.values = values;
+      state.capacity = size;
+      if (old != nullptr) R_ReleaseObject(old);
+    } else {
+      R_ReleaseObject(values);
+    }
+    UNPROTECT(1);
+    return R_NilValue;
+  }, continuation);
+  // On error the continuation stays rooted until R_ContinueUnwind restores the stack.
   UNPROTECT(2);
-
-  get_counter()++;
-  return node;
 }
 
-CPP4R_ALWAYS_INLINE void release(SEXP node) {
-  if (CPP4R_UNLIKELY(node == R_NilValue)) {
-    return;
+CPP4R_ALWAYS_INLINE token insert(SEXP x) {
+  if (CPP4R_UNLIKELY(x == R_NilValue)) return no_token;
+  root_pool& state = pool();
+  while (CPP4R_UNLIKELY(state.free_head == no_token)) {
+    grow(state, x);
   }
-
-  // node is [prev (TAG), data (CAR), next (CDR)]
-  SEXP prev = TAG(node);
-  SEXP next = CDR(node);
-
-  if (CPP4R_LIKELY(prev != R_NilValue)) {
-    SETCDR(prev, next);
-  } else {
-    // node was head
-    SEXP root = get_root();
-    SET_VECTOR_ELT(root, 0, next);
-  }
-
-  if (CPP4R_LIKELY(next != R_NilValue)) {
-    SET_TAG(next, prev);
-  }
-
-  // Clear data to allow GC
-  SETCAR(node, R_NilValue);
-  // Clear prev
-  SET_TAG(node, R_NilValue);
-
-  // Add to free list
-  SEXP root = get_root();
-  SEXP free_head = VECTOR_ELT(root, 1);
-
-  SETCDR(node, free_head);        // next = old_free_head
-  SET_VECTOR_ELT(root, 1, node);  // root.free_head = node
-
-  get_counter()--;
+  const token slot = state.free_head;
+  state.free_head = state.free_next[slot];
+  // A valid write into the ordinary, rooted VECSXP cannot allocate.
+  SET_VECTOR_ELT(state.values, slot, x);
+  ++state.live;
+  return slot;
 }
 
-inline R_xlen_t count() { return get_counter(); }
+CPP4R_ALWAYS_INLINE void release(token slot) noexcept {
+  if (CPP4R_UNLIKELY(slot == no_token)) return;
+  root_pool& state = pool();
+  SET_VECTOR_ELT(state.values, slot, R_NilValue);
+  state.free_next[slot] = state.free_head;
+  state.free_head = slot;
+  --state.live;
+}
 
-inline void print() { REprintf("Preserved objects count: %d\n", get_counter()); }
+inline R_xlen_t count() { return pool().live; }
+
+inline void print() {
+  REprintf("Preserved objects count: %" CPP4R_PRIdXLEN_T "\n", count());
+}
 
 }  // namespace store
 

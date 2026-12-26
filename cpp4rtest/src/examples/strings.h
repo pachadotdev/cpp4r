@@ -97,8 +97,14 @@ std::string random_string() {
 [[cpp4r::register]] cpp4r::strings assign_(size_t n, int seed) {
   set_seed(seed);
   cpp4r::writable::strings x(n);
-  for (size_t i = 0; i < n; ++i) {
-    x[i] = random_string();
+  std::vector<std::string> batch;
+  batch.reserve(std::min<size_t>(n, 256));
+  for (size_t i = 0; i < n;) {
+    batch.clear();
+    const size_t size = std::min<size_t>(n - i, 256);
+    for (size_t j = 0; j < size; ++j) batch.push_back(random_string());
+    cpp4r::writable::assign_utf8(x, static_cast<R_xlen_t>(i), batch);
+    i += size;
   }
   return x;
 }
@@ -119,5 +125,13 @@ std::string random_string() {
   out[4] = "";
 #endif
   out[5] = cpp4r::na<cpp4r::r_string>();
+  return out;
+}
+
+[[cpp4r::register]] cpp4r::writable::strings assign_utf8_range_(
+    cpp4r::strings x, R_xlen_t offset, std::vector<std::string> values) {
+  const SEXP source = x.data();
+  cpp4r::writable::strings out(source);
+  cpp4r::writable::assign_utf8(out, offset, values);
   return out;
 }

@@ -34,7 +34,7 @@
 */
 [[cpp4r::register]] void protect_one_(SEXP x, int n) {
   for (R_xlen_t i = 0; i < n; ++i) {
-    SEXP p = cpp4r::detail::store::insert(x);
+    const auto p = cpp4r::detail::store::insert(x);
     cpp4r::detail::store::release(p);
   }
 }
@@ -83,13 +83,13 @@
 @export
 */
 [[cpp4r::register]] void protect_many_(int n) {
-  std::vector<SEXP> res;
+  std::vector<cpp4r::detail::store::token> res;
   for (R_xlen_t i = 0; i < n; ++i) {
     res.push_back(cpp4r::detail::store::insert(Rf_ScalarInteger(n)));
   }
 
   for (R_xlen_t i = n - 1; i >= 0; --i) {
-    SEXP x = res[i];
+    const auto x = res[i];
     cpp4r::detail::store::release(x);
     res.pop_back();
   }
@@ -110,6 +110,24 @@
   for (R_xlen_t i = n - 1; i >= 0; --i) {
     res.pop_back();
   }
+}
+
+[[cpp4r::register]] bool protection_store_reuse_() {
+  const auto before = cpp4r::detail::store::count();
+  {
+    std::vector<cpp4r::sexp> values;
+    constexpr int n = 193;
+    values.reserve(n);
+    for (int i = 0; i < n; ++i) values.emplace_back(cpp4r::safe[Rf_ScalarInteger](i));
+    for (int i = 0; i < n; i += 2) values[i] = cpp4r::sexp{};
+    cpp4r::safe[R_gc]();
+    for (int i = 0; i < n; i += 2) values[i] = cpp4r::safe[Rf_ScalarInteger](-i);
+    cpp4r::safe[R_gc]();
+    for (int i = 0; i < n; ++i) {
+      if (INTEGER_ELT(values[i], 0) != (i % 2 == 0 ? -i : i)) return false;
+    }
+  }
+  return cpp4r::detail::store::count() == before;
 }
 
 /* roxygen

@@ -2,6 +2,7 @@
 
 #include <cstdlib>
 #include <initializer_list>
+#include <limits>
 #include <string>
 #include <utility>
 
@@ -21,6 +22,8 @@ class data_frame;
 class data_frame : public list {
   using list::list;
   friend class writable::data_frame;
+
+  explicit data_frame(list&& x) noexcept : list(std::move(x)) {}
 
   static R_xlen_t calc_nrow(SEXP x) noexcept {
     auto nms = Rf_getAttrib(x, R_RowNamesSymbol);
@@ -45,8 +48,18 @@ class data_frame : public cpp4r::data_frame {
   }
 
   writable::list set_data_frame_attributes(writable::list&& x, R_xlen_t nrow) {
-    x.attr(R_RowNamesSymbol) = {NA_INTEGER, -static_cast<int>(nrow)};
-    x.attr(R_ClassSymbol) = "data.frame";
+    if (nrow < 0 || nrow > std::numeric_limits<int>::max()) {
+      throw std::length_error("Data frame row count is out of range");
+    }
+    unwind_protect([&] {
+      SEXP rows = PROTECT(Rf_allocVector(INTSXP, 2));
+      INTEGER(rows)[0] = NA_INTEGER;
+      INTEGER(rows)[1] = -static_cast<int>(nrow);
+      Rf_setAttrib(x.data(), R_RowNamesSymbol, rows);
+      SEXP klass = PROTECT(Rf_mkString("data.frame"));
+      Rf_setAttrib(x.data(), R_ClassSymbol, klass);
+      UNPROTECT(2);
+    });
     return std::move(x);
   }
 

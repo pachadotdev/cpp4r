@@ -477,6 +477,13 @@ extern "C" SEXP _cpp4rtest_protect_many_sexp_(SEXP n) {
   END_CPP4R
 }
 // protect.h
+bool protection_store_reuse_();
+extern "C" SEXP _cpp4rtest_protection_store_reuse_() {
+  BEGIN_CPP4R
+    return cpp4r::as_sexp(protection_store_reuse_());
+  END_CPP4R
+}
+// protect.h
 void protect_many_preserve_(int n);
 extern "C" SEXP _cpp4rtest_protect_many_preserve_(SEXP n) {
   BEGIN_CPP4R
@@ -539,6 +546,13 @@ cpp4r::writable::strings assign_string_inputs_(cpp4r::strings x);
 extern "C" SEXP _cpp4rtest_assign_string_inputs_(SEXP x) {
   BEGIN_CPP4R
     return cpp4r::as_sexp(assign_string_inputs_(cpp4r::as_cpp<cpp4r::decay_t<cpp4r::strings>>(x)));
+  END_CPP4R
+}
+// strings.h
+cpp4r::writable::strings assign_utf8_range_(cpp4r::strings x, R_xlen_t offset, std::vector<std::string> values);
+extern "C" SEXP _cpp4rtest_assign_utf8_range_(SEXP x, SEXP offset, SEXP values) {
+  BEGIN_CPP4R
+    return cpp4r::as_sexp(assign_utf8_range_(cpp4r::as_cpp<cpp4r::decay_t<cpp4r::strings>>(x), cpp4r::as_cpp<cpp4r::decay_t<R_xlen_t>>(offset), cpp4r::as_cpp<cpp4r::decay_t<std::vector<std::string>>>(values)));
   END_CPP4R
 }
 // sum.h
@@ -960,6 +974,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_cpp4rtest_protect_many_rapi_", (DL_FUNC) &_cpp4rtest_protect_many_rapi_, 1},
     {"_cpp4rtest_protect_many_", (DL_FUNC) &_cpp4rtest_protect_many_, 1},
     {"_cpp4rtest_protect_many_sexp_", (DL_FUNC) &_cpp4rtest_protect_many_sexp_, 1},
+    {"_cpp4rtest_protection_store_reuse_", (DL_FUNC) &_cpp4rtest_protection_store_reuse_, 0},
     {"_cpp4rtest_protect_many_preserve_", (DL_FUNC) &_cpp4rtest_protect_many_preserve_, 1},
     {"_cpp4rtest_release_", (DL_FUNC) &_cpp4rtest_release_, 1},
     {"_cpp4rtest_safe_", (DL_FUNC) &_cpp4rtest_safe_, 1},
@@ -969,6 +984,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_cpp4rtest_grow_strings_manual_", (DL_FUNC) &_cpp4rtest_grow_strings_manual_, 2},
     {"_cpp4rtest_assign_", (DL_FUNC) &_cpp4rtest_assign_, 2},
     {"_cpp4rtest_assign_string_inputs_", (DL_FUNC) &_cpp4rtest_assign_string_inputs_, 1},
+    {"_cpp4rtest_assign_utf8_range_", (DL_FUNC) &_cpp4rtest_assign_utf8_range_, 3},
     {"_cpp4rtest_sum_dbl_for_", (DL_FUNC) &_cpp4rtest_sum_dbl_for_, 1},
     {"_cpp4rtest_sum_dbl_sexp_for_", (DL_FUNC) &_cpp4rtest_sum_dbl_sexp_for_, 1},
     {"_cpp4rtest_sum_dbl_sexp_writable_for_", (DL_FUNC) &_cpp4rtest_sum_dbl_sexp_writable_for_, 1},

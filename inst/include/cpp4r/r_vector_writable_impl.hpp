@@ -172,13 +172,14 @@ inline r_vector<T>& r_vector<T>::operator=(const r_vector& rhs) {
 
   // We don't release the old object until the end in case we throw an exception
   // during the duplicate.
-  SEXP old_protect = protect_;
+  const auto old_protect = protect_;
 
   // Unlike with move assignment operator, we can't just call the read only parent method.
   // We are in writable mode, so we must duplicate the `rhs` (since it isn't a temporary
   // we can just take ownership of) and recompute the properties from the duplicate.
-  data_ = safe[Rf_shallow_duplicate](rhs.data_);
-  protect_ = detail::store::insert(data_);
+  const SEXP data = safe[Rf_shallow_duplicate](rhs.data_);
+  protect_ = detail::store::insert(data);
+  data_ = data;
   is_altrep_ = ALTREP(data_);
   data_p_ = (data_ == R_NilValue) ? nullptr : get_p(is_altrep_, data_);
   length_ = rhs.length_;
@@ -357,11 +358,12 @@ inline void r_vector<T>::reserve(R_xlen_t new_capacity) {
   // A default-constructed vector still needs a typed allocation for resize(0).
   if (new_capacity == capacity_ && data_ != R_NilValue) return;
 
-  SEXP old_protect = protect_;
+  const auto old_protect = protect_;
 
-  data_ = (data_ == R_NilValue) ? safe[Rf_allocVector](get_sexptype(), new_capacity)
-                                : reserve_data(data_, is_altrep_, new_capacity);
-  protect_ = detail::store::insert(data_);
+  const SEXP data = (data_ == R_NilValue) ? safe[Rf_allocVector](get_sexptype(), new_capacity)
+                                         : reserve_data(data_, is_altrep_, new_capacity);
+  protect_ = detail::store::insert(data);
+  data_ = data;
   is_altrep_ = ALTREP(data_);
   data_p_ = get_p(is_altrep_, data_);
   capacity_ = new_capacity;

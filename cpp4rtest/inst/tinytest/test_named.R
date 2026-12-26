@@ -61,4 +61,11 @@ local({
   expect_true(contains_name_(x, enc2utf8(latin1)))
   expect_equal(get_by_name_(x, enc2utf8(latin1)), 2)
   expect_equal(find_name_pos_(x, enc2utf8(latin1)), 2L)
+
+  utf8 <- enc2utf8(latin1)
+  x <- setNames(c(1, 2, 3), c(latin1, utf8, utf8))
+  expect_equal(find_name_pos_(x, utf8), 2L)
+
+  x <- setNames(as.double(1:100), as.character(1:100))
+  expect_equal(find_name_pos_(x, "99"), 99L)
 })

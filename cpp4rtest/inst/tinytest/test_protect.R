@@ -33,6 +33,7 @@ expect_no_error(protect_many_rapi_(10L))
 expect_no_error(protect_many_(10L))
 expect_no_error(protect_many_sexp_(10L))
 expect_no_error(protect_many_preserve_(10L))
+expect_true(cpp4rtest:::protection_store_reuse_())
 
 expect_no_error(release_(10L))
 expect_no_error(release_(100L))

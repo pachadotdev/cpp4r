@@ -524,6 +524,10 @@ protect_many_sexp_ <- function(n) {
 	invisible(.Call(`_cpp4rtest_protect_many_sexp_`, n))
 }
 
+protection_store_reuse_ <- function() {
+	.Call(`_cpp4rtest_protection_store_reuse_`)
+}
+
 #' @title Protect Many Objects Using R_PreserveObject
 #' @description Test suite
 #' @param n number of objects to protect
@@ -591,6 +595,10 @@ assign_ <- function(n, seed) {
 
 assign_string_inputs_ <- function(x) {
 	.Call(`_cpp4rtest_assign_string_inputs_`, x)
+}
+
+assign_utf8_range_ <- function(x, offset, values) {
+	.Call(`_cpp4rtest_assign_utf8_range_`, x, offset, values)
 }
 
 #' @title Sum Double Numbers on 'C++' Side (typed in, double out)

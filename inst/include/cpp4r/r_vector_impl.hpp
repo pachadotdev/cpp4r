@@ -44,13 +44,13 @@ inline r_vector<T>::r_vector(const r_vector& x) {
 
 // `x` here is a temporary value, it is going to be destructed right after this.
 // Take ownership over all `x` details, including `protect_`.
-// Importantly, set `x.protect_` to `R_NilValue` to prevent the `x` destructor from
+// Importantly, clear `x.protect_` to prevent the `x` destructor from
 // releasing the object that we now own.
 template <typename T>
 inline r_vector<T>::r_vector(r_vector&& x) noexcept {
 #if CPP4R_HAS_CXX14
   data_ = std::exchange(x.data_, R_NilValue);
-  protect_ = std::exchange(x.protect_, R_NilValue);
+  protect_ = std::exchange(x.protect_, detail::store::no_token);
   is_altrep_ = std::exchange(x.is_altrep_, false);
   data_p_ = std::exchange(x.data_p_, nullptr);
   length_ = std::exchange(x.length_, R_xlen_t(0));
@@ -58,7 +58,7 @@ inline r_vector<T>::r_vector(r_vector&& x) noexcept {
   data_ = x.data_;
   x.data_ = R_NilValue;
   protect_ = x.protect_;
-  x.protect_ = R_NilValue;
+  x.protect_ = detail::store::no_token;
   is_altrep_ = x.is_altrep_;
   x.is_altrep_ = false;
   data_p_ = x.data_p_;
@@ -85,11 +85,11 @@ inline r_vector<T>& r_vector<T>::operator=(const r_vector& rhs) {
     return *this;
   }
 
-  // Release existing object that we protect
+  const auto token = detail::store::insert(rhs.data_);
   detail::store::release(protect_);
 
   data_ = rhs.data_;
-  protect_ = detail::store::insert(data_);
+  protect_ = token;
   is_altrep_ = rhs.is_altrep_;
   data_p_ = rhs.data_p_;
   length_ = rhs.length_;
@@ -109,7 +109,7 @@ inline r_vector<T>& r_vector<T>::operator=(r_vector&& rhs) {
 
 #if CPP4R_HAS_CXX14
   data_ = std::exchange(rhs.data_, R_NilValue);
-  protect_ = std::exchange(rhs.protect_, R_NilValue);
+  protect_ = std::exchange(rhs.protect_, detail::store::no_token);
   is_altrep_ = std::exchange(rhs.is_altrep_, false);
   data_p_ = std::exchange(rhs.data_p_, nullptr);
   length_ = std::exchange(rhs.length_, R_xlen_t(0));
@@ -117,7 +117,7 @@ inline r_vector<T>& r_vector<T>::operator=(r_vector&& rhs) {
   data_ = rhs.data_;
   rhs.data_ = R_NilValue;
   protect_ = rhs.protect_;
-  rhs.protect_ = R_NilValue;
+  rhs.protect_ = detail::store::no_token;
   is_altrep_ = rhs.is_altrep_;
   rhs.is_altrep_ = false;
   data_p_ = rhs.data_p_;
@@ -174,8 +174,14 @@ inline R_xlen_t find_name_pos(SEXP data, R_xlen_t length, const r_string& name) 
     SEXP names = PROTECT(Rf_getAttrib(data, R_NamesSymbol));
     const R_xlen_t size = std::min(length, Rf_xlength(names));
     // Prefer interned matches before comparing across encodings.
+    const SEXP key_value = name;
     R_xlen_t pos = 0;
-    while (pos < size && !(name == STRING_ELT(names, pos))) ++pos;
+    if (size != 0 && !ALTREP(names)) {
+      const SEXP* values = STRING_PTR_RO(names);
+      while (pos < size && key_value != values[pos]) ++pos;
+    } else {
+      while (pos < size && key_value != STRING_ELT(names, pos)) ++pos;
+    }
 
     if (pos == size && size != 0) {
       void* vmax = vmaxget();
