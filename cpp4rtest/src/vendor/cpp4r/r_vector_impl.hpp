@@ -16,7 +16,10 @@ inline r_vector<T>::~r_vector() {
 // data_, data_p_, length_, protect_, is_altrep_
 template <typename T>
 inline r_vector<T>::r_vector(const SEXP data)
-    : r_vector(data, static_cast<bool>(ALTREP(valid_type(data)))) {}
+    : data_(valid_type(data)), length_(Rf_xlength(data)), is_altrep_(ALTREP(data)) {
+  data_p_ = get_p(is_altrep_, data_);
+  protect_ = detail::store::insert(data_);
+}
 
 template <typename T>
 inline r_vector<T>::r_vector(const SEXP data, bool is_altrep)
@@ -462,17 +465,9 @@ template <typename T>
 inline typename r_vector<T>::generic_const_iterator&
 r_vector<T>::generic_const_iterator::operator--() {
   --pos_;
-#if CPP4R_HAS_CXX20
-  if (length_ > 0 && pos_ >= 0 && pos_ < block_start_) [[unlikely]] {
-    fill_buf(std::max(0_xl, pos_ - static_cast<R_xlen_t>(
-                                       r_vector<T>::generic_const_iterator::BUF_CAP)));
-  }
-#else
   if (CPP4R_UNLIKELY(length_ > 0 && pos_ >= 0 && pos_ < block_start_)) {
-    fill_buf(std::max(0_xl, pos_ - static_cast<R_xlen_t>(
-                                       r_vector<T>::generic_const_iterator::BUF_CAP)));
+    fill_buf(std::max(0_xl, pos_ + 1 - static_cast<R_xlen_t>(BUF_CAP)));
   }
-#endif
   return *this;
 }
 
@@ -480,34 +475,17 @@ template <typename T>
 inline typename r_vector<T>::generic_const_iterator&
 r_vector<T>::generic_const_iterator::operator+=(R_xlen_t i) {
   pos_ += i;
-#if CPP4R_HAS_CXX20
-  if (length_ > 0 && pos_ >= block_start_ + length_) [[unlikely]] {
+  if (CPP4R_UNLIKELY(length_ > 0 &&
+                     (pos_ < block_start_ || pos_ >= block_start_ + length_))) {
     fill_buf(pos_);
   }
-#else
-  if (CPP4R_UNLIKELY(length_ > 0 && pos_ >= block_start_ + length_)) {
-    fill_buf(pos_);
-  }
-#endif
   return *this;
 }
 
 template <typename T>
 inline typename r_vector<T>::generic_const_iterator&
 r_vector<T>::generic_const_iterator::operator-=(R_xlen_t i) {
-  pos_ -= i;
-#if CPP4R_HAS_CXX20
-  if (length_ > 0 && pos_ < block_start_) [[unlikely]] {
-    fill_buf(std::max(0_xl, pos_ - static_cast<R_xlen_t>(
-                                       r_vector<T>::generic_const_iterator::BUF_CAP)));
-  }
-#else
-  if (CPP4R_UNLIKELY(length_ > 0 && pos_ < block_start_)) {
-    fill_buf(std::max(0_xl, pos_ - static_cast<R_xlen_t>(
-                                       r_vector<T>::generic_const_iterator::BUF_CAP)));
-  }
-#endif
-  return *this;
+  return operator+=(-i);
 }
 
 template <typename T>
@@ -591,24 +569,17 @@ CPP4R_ALWAYS_INLINE T r_vector<T>::generic_const_iterator::operator*() const {
 
 template <typename T>
 inline void r_vector<T>::generic_const_iterator::fill_buf(R_xlen_t pos) {
-  using namespace cpp4r::literals;
-  // Guard against buffering for small vectors — callers should avoid invoking
-  // this when data is small, but double-guard here to be safe. If the vector
-  // is small, avoid filling the buffer and leave length_ == 0.
-  if (data_->size() <=
-      static_cast<R_xlen_t>(r_vector<T>::generic_const_iterator::BUF_THRESHOLD)) {
-    length_ = 0;
-    block_start_ = pos;
-    return;
-  }
-
-  // Limit region size to the iterator buffer capacity (BUF_CAP) to avoid
-  // overrunning the buffer and to keep fills predictable.
-  length_ = static_cast<R_xlen_t>(
-      std::min(static_cast<R_xlen_t>(r_vector<T>::generic_const_iterator::BUF_CAP),
-               data_->size() - pos));
-  get_region(data_->data_, pos, length_, buf_.data());
   block_start_ = pos;
+  length_ = 0;
+  const auto count = std::min(static_cast<R_xlen_t>(buf_.size()), data_->size() - pos);
+  // ALTREP providers may return fewer elements than requested.
+  while (length_ < count) {
+    const auto n = safe[get_region](data_->data_, pos + length_, count - length_,
+                                    buf_.data() + length_);
+    if (n <= 0 || n > count - length_)
+      throw std::runtime_error("Could not read vector region");
+    length_ += n;
+  }
 }
 
 }  // namespace cpp4r

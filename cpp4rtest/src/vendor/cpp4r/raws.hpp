@@ -43,9 +43,9 @@ inline typename r_vector<uint8_t>::underlying_type* r_vector<uint8_t>::get_p(
 }
 
 template <>
-inline void r_vector<uint8_t>::get_region(SEXP x, R_xlen_t i, R_xlen_t n,
-                                          typename r_vector::underlying_type* buf) {
-  RAW_GET_REGION(x, i, n, buf);
+inline R_xlen_t r_vector<uint8_t>::get_region(SEXP x, R_xlen_t i, R_xlen_t n,
+                                              typename r_vector::underlying_type* buf) {
+  return RAW_GET_REGION(x, i, n, buf);
 }
 
 template <>

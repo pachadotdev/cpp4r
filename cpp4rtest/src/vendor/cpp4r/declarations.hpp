@@ -21,10 +21,10 @@ using namespace ::cpp4r;
 
 // Only the first byte is cleared: zero-filling the whole buffer would cost a
 // CPP4R_ERROR_BUFSIZE memset on every call. Error paths terminate it explicitly.
-#define BEGIN_CPP4R                \
-  SEXP err = R_NilValue;           \
-  char buf[CPP4R_ERROR_BUFSIZE];   \
-  buf[0] = '\0';                   \
+#define BEGIN_CPP4R              \
+  SEXP err = R_NilValue;         \
+  char buf[CPP4R_ERROR_BUFSIZE]; \
+  buf[0] = '\0';                 \
   try {
 #define END_CPP4R                                               \
   }                                                             \

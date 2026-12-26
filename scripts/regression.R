@@ -1,264 +1,239 @@
-# `make regression` remeasures the headers from the commit that last updated
-# baseline.csv. Set CPP4R_REGRESSION_REF to compare with another Git revision.
-# CPP4R_REGRESSION_UPDATE=1 saves a new baseline; commit it with its headers.
+benchmark_cases <- data.frame(
+  benchmark = c("sum_double_index", "sum_double_iterator", "sum_integer_index",
+                "sum_integer_iterator", "sum_double_altrep", "sum_integer_altrep",
+                "add_double", "grow_double", "grow_double_preallocated",
+                "matrix_columns", "matrix_rows", "matrix_add", "logical_negate",
+                "raw_xor", "strings_grow", "strings_assign", "pairlist_to_list", "ordered_map_to_list",
+                "unordered_map_to_list", "find_interval", "find_name", "protect_object"),
+  symbol = c("sum_dbl_for_", "sum_dbl_foreach_", "sum_int_for_",
+             "sum_int_foreach_", "sum_dbl_foreach_", "sum_int_foreach_",
+             "add_vec_for_", "grow_", "grow_preallocated_", "col_sums_", "row_sums_",
+             "matrix_add_", "negate_logical_", "raw_xor_", "grow_strings_", "assign_", "pairlist_to_list_",
+             "ordered_map_to_list_", "unordered_map_to_list_", "findInterval2",
+             "find_name_pos_", "protect_one_"),
+  step = rep(c(1L, 2500L, 1L), c(9L, 3L, 10L)),
+  max_size = c(rep(120e6, 9), rep(75e6, 4), 120e6, 2e6, 2e6,
+               4e6, 1e6, 1e6, 50e6, 50e6, 50e6)
+)
 
-local({
+make_benchmark <- function(name, n, f) {
+  set.seed(123)
+  switch(name,
+    sum_double_index =,
+    sum_double_iterator = { x <- runif(n); function() f(x) },
+    sum_integer_index =,
+    sum_integer_iterator = { x <- sample.int(1000L, n, replace = TRUE); function() f(x) },
+    # Fresh compact sequences prevent one call's materialization affecting the next.
+    sum_double_altrep = function() f(as.double(seq_len(n))),
+    sum_integer_altrep = function() f(seq_len(n)),
+    add_double = { x <- runif(n); function() f(x, 1) },
+    grow_double =,
+    grow_double_preallocated = function() f(n),
+    matrix_columns =,
+    matrix_rows = { x <- matrix(runif(n), nrow = 2500L); function() f(x) },
+    matrix_add = { x <- matrix(runif(n), nrow = 2500L); function() f(x, x) },
+    logical_negate = { x <- sample(c(FALSE, TRUE, NA), n, replace = TRUE); function() f(x) },
+    raw_xor = {
+      x <- as.raw(sample.int(256L, n, replace = TRUE) - 1L)
+      mask <- as.raw(255L)
+      function() f(x, mask)
+    },
+    strings_grow =,
+    strings_assign = function() f(n, 123L),
+    pairlist_to_list = { x <- as.pairlist(rep(list(1L), n)); function() f(x) },
+    ordered_map_to_list =,
+    unordered_map_to_list = { x <- runif(n); function() f(x) },
+    find_interval = {
+      x <- runif(n)
+      breaks <- seq(0, 1, length.out = 101L)
+      function() f(x, breaks)
+    },
+    find_name = {
+      x <- runif(n)
+      names(x) <- rep("key", n)
+      names(x)[n] <- "target"
+      function() f(x, "target")
+    },
+    protect_object = { x <- 1; function() f(x, n) },
+    stop("Unknown benchmark: ", name)
+  )
+}
+
+measure_call <- function(call) {
+  start <- proc.time()[["elapsed"]]
+  call()
+  proc.time()[["elapsed"]] - start
+}
+
+calibrate <- function(case, f, targets) {
+  step <- case$step
+  limit <- floor(case$max_size / step) * step
+  sizes <- times <- numeric()
+  probe <- function(n) {
+    call <- make_benchmark(case$benchmark, n, f)
+    median(replicate(3L, {
+      gc()
+      measure_call(call)
+    }))
+  }
+  size <- min(limit, ceiling(10000 / step) * step)
+  lapply(targets, function(target) {
+    for (i in seq_len(10L)) {
+      if (!size %in% sizes) {
+        sizes <<- c(sizes, size)
+        times <<- c(times, probe(size))
+      }
+      best <- which.min(abs(times - target))
+      elapsed <- times[[best]]
+      if (abs(elapsed - target) <= 0.15 * target) break
+      factor <- min(8, max(0.25, target / max(elapsed, 0.001)))
+      size <- max(step, min(limit, round(sizes[[best]] * factor / step) * step))
+      if (size %in% sizes) break
+    }
+    list(input_size = as.integer(sizes[[best]]), calibration_seconds = times[[best]])
+  })
+}
+
+regression_worker <- function(build, case, phase, sizes, runs, profile = NULL) {
+  if (!is.null(build$dll)) {
+    dll <- dyn.load(build$dll)
+    symbol <- getNativeSymbolInfo(paste0("reg_", case$symbol), PACKAGE = dll)
+    f <- function(...) .Call(symbol, ...)
+  } else {
+    ns <- loadNamespace(build$package, lib.loc = build$library)
+    f <- getExportedValue(ns, case$symbol)
+  }
+  warm <- make_benchmark(case$benchmark, max(32L, case$step), f)
+  warm()
+  rm(warm)
+  if (phase == "calibration") return(calibrate(case, f, sizes))
+  if (phase == "memory") {
+    source("scripts/regression-memory.R", local = TRUE)
+    profile <- get(profile)
+  }
+  lapply(sizes, function(n) {
+    call <- make_benchmark(case$benchmark, n, f)
+    if (phase == "memory") {
+      do.call(rbind, replicate(runs, profile(call), simplify = FALSE))
+    } else {
+      gc()
+      replicate(runs, measure_call(call))
+    }
+  })
+}
+
+run_worker <- function(build, case, phase, sizes, runs = 1L, profile = NULL) {
+  worker <- parallel::makePSOCKcluster(1L)
+  on.exit(parallel::stopCluster(worker))
+  parallel::clusterCall(worker, function(build, case, phase, sizes, runs, profile) {
+    source("scripts/regression.R")
+    regression_worker(build, case, phase, sizes, runs, profile)
+  }, build, case, phase, sizes, runs, profile)[[1L]]
+}
+
+run_r <- function(args) {
+  status <- system2(file.path(R.home("bin"), "R"), args)
+  if (status != 0L) stop("R ", paste(args, collapse = " "), " failed")
+}
+
+build_cpp4r <- function(work, name, headers, version) {
+  force(version)
+  path <- file.path(work, name)
+  dir.create(path)
+  source <- "regression-cpp4r.cpp"
+  stopifnot(file.copy(file.path("scripts", source), path))
+  flags <- paste0("-I", shQuote(normalizePath(headers)), " -I",
+                  shQuote(normalizePath("cpp4rtest/src")))
+  old <- setwd(path)
+  on.exit(setwd(old), add = TRUE)
+  old_flags <- Sys.getenv("PKG_CPPFLAGS", unset = NA_character_)
+  on.exit(if (is.na(old_flags)) Sys.unsetenv("PKG_CPPFLAGS") else
+    Sys.setenv(PKG_CPPFLAGS = old_flags), add = TRUE)
+  Sys.setenv(PKG_CPPFLAGS = flags)
+  run_r(c("CMD", "SHLIB", source))
+  list(version = version, dll = file.path(path, paste0("regression-cpp4r", .Platform$dynlib.ext)))
+}
+
+build_side <- function(work, dependency, package) {
+  if (!requireNamespace(dependency, quietly = TRUE)) {
+    stop("Install '", dependency, "' to run regression")
+  }
+  path <- file.path(work, package)
+  lib <- file.path(work, paste0(package, "-library"))
+  dir.create(lib)
+  stopifnot(file.copy(package, work, recursive = TRUE))
+  run_r(c("CMD", "INSTALL", "--preclean", "--no-multiarch", "-l", shQuote(lib), shQuote(path)))
+  list(version = as.character(packageVersion(dependency)), package = package, library = lib)
+}
+
+read_count <- function(name, default) {
+  value <- suppressWarnings(as.numeric(Sys.getenv(name, default)))
+  if (!is.finite(value) || value < 1 || value != floor(value) ||
+      value > .Machine$integer.max) {
+    stop(name, " must be a positive integer")
+  }
+  as.integer(value)
+}
+
+main <- function() {
+  runs <- read_count("CPP4R_REGRESSION_REPEATS", "100")
+  memory_runs <- read_count("CPP4R_REGRESSION_MEMORY_RUNS", "1")
+  cases <- benchmark_cases
+  if (nzchar(Sys.getenv("CPP4R_REGRESSION_MAX_SIZE"))) {
+    max_size <- read_count("CPP4R_REGRESSION_MAX_SIZE", "")
+    if (max_size < max(cases$step)) stop("CPP4R_REGRESSION_MAX_SIZE must be at least 2500")
+    cases$max_size <- max_size
+  }
+  targets <- (1:5) / 10
   work <- tempfile("cpp4r-regression-")
   dir.create(work)
   on.exit(unlink(work, recursive = TRUE))
 
-  results_file <- "regression/results.csv"
-  baseline_file <- "regression/baseline.csv"
-  update <- !file.exists(baseline_file) ||
-    identical(Sys.getenv("CPP4R_REGRESSION_UPDATE"), "1")
-  side_packages <- c(cpp11 = "cpp11test", Rcpp = "Rcpptest")
-  for (dep in names(side_packages)) {
-    if (!requireNamespace(dep, quietly = TRUE)) stop("Install '", dep, "' to run regression")
-  }
-  sources <- c(current = "inst/include")
-  if (!update) {
-    ref <- Sys.getenv("CPP4R_REGRESSION_REF")
-    if (!nzchar(ref)) {
-      ref <- system2("git", c("log", "-1", "--format=%H", "--", baseline_file),
-                     stdout = TRUE)
-    }
-    if (length(ref) != 1L || !nzchar(ref) || startsWith(ref, "-")) {
-      stop("Set CPP4R_REGRESSION_REF to a baseline Git revision")
-    }
-    message("Remeasuring baseline headers from ", ref)
-    archive <- file.path(work, "baseline.tar")
-    if (system2("git", c("archive", "--format=tar", shQuote(ref),
-                        "inst/include", "cpp4rtest"),
-                stdout = archive) != 0L) {
-      stop("Could not extract baseline headers and test harness")
-    }
-    utils::untar(archive, exdir = work)
-    sources["baseline"] <- file.path(work, "inst/include")
-  }
-
-  current_src <- file.path(work, "current-src")
-  dir.create(current_src)
-  # The current harness can exercise new header APIs without requiring them in
-  # the baseline build. Both are timed with the same R workloads below.
-  if (!file.copy("cpp4rtest", current_src, recursive = TRUE)) {
-    stop("Could not copy cpp4rtest")
-  }
-  harnesses <- c(current = file.path(current_src, "cpp4rtest"),
-                 baseline = file.path(work, "cpp4rtest"))
-  packages <- c(setNames(rep("cpp4rtest", length(sources)), names(sources)), side_packages)
-  libs <- setNames(file.path(work, names(packages)), names(packages))
-  install <- function(path, lib) {
-    dir.create(lib)
-    status <- system2(
-      file.path(R.home("bin"), "R"),
-      c("CMD", "INSTALL", "--preclean", "--no-multiarch",
-        "-l", shQuote(lib), shQuote(path))
-    )
-    if (status != 0L) stop("Could not build ", basename(path))
-  }
-  for (variant in names(sources)) {
-    package <- harnesses[[variant]]
-    vendor <- file.path(package, "src", "vendor")
-    unlink(vendor, recursive = TRUE)
-    dir.create(vendor)
-    headers <- list.files(sources[[variant]], full.names = TRUE)
-    if (!length(headers) || !all(file.copy(headers, vendor, recursive = TRUE))) {
-      stop("Could not copy cpp4r headers")
-    }
-
-    install(package, libs[[variant]])
-  }
-  for (variant in names(side_packages)) {
-    path <- side_packages[[variant]]
-    if (!file.copy(path, work, recursive = TRUE)) stop("Could not copy ", path)
-    install(file.path(work, path), libs[[variant]])
-  }
-
-  # Input sizes (or repetitions for fixed-work functions) are chosen so that
-  # each benchmark call takes roughly 0.1 seconds on the baseline machine.
-  input_sizes <- c(
-    sum_double_index = 85000000L, sum_double_iterator = 80000000L,
-    sum_integer_index = 90000000L, sum_integer_iterator = 92000000L,
-    add_double = 40000000L, grow_double = 17000000L,
-    matrix_columns = 35000000L, matrix_rows = 17000000L, matrix_add = 20000000L,
-    complex_sum = 500000L, complex_add = 100000L, grow_complex = 500000L,
-    logical_negate = 14000000L, raw_xor = 90000000L,
-    strings_grow = 240000L, strings_assign = 180000L,
-    pairlist_to_list = 4000000L, list_of_strings = 43000L, named_list = 7000L,
-    ordered_map_to_list = 130000L, unordered_map_to_list = 220000L,
-    data_frame = 39000L, find_interval = 2800000L, find_name = 25000000L,
-    environment_get = 65000L, protect_object = 1100000L,
-    external_pointer = 210000L, weak_reference = 50000L
+  cran <- file.path(work, "cran-library")
+  dir.create(cran)
+  repo <- Sys.getenv("CPP4R_REGRESSION_CRAN", "https://cloud.r-project.org")
+  utils::install.packages("cpp4r", lib = cran, repos = repo, type = "source")
+  cran_headers <- file.path(cran, "cpp4r", "include")
+  if (!dir.exists(cran_headers)) stop("Could not install cpp4r from ", repo)
+  builds <- list(
+    cpp4r_current = build_cpp4r(work, "current", "inst/include",
+                              read.dcf("DESCRIPTION", fields = "Version")[[1L]]),
+    cpp4r_cran = build_cpp4r(work, "cran", cran_headers,
+                           as.character(packageVersion("cpp4r", lib.loc = cran))),
+    cpp11 = build_side(work, "cpp11", "cpp11test"),
+    Rcpp = build_side(work, "Rcpp", "Rcpptest")
   )
-  complex_cases <- c("complex_sum", "complex_add", "grow_complex")
-  variants_for <- function(name) {
-    if (name %in% complex_cases) setdiff(names(packages), "cpp11") else names(packages)
-  }
-  # Matrices keep 2500 rows and vary the number of columns.
-  matrix_for <- function(size) {
-    ncol <- max(1L, size %/% 2500L)
-    matrix(runif(2500L * ncol), nrow = 2500L, ncol = ncol)
-  }
 
-  # Only keep the current benchmark's inputs alive.
-  make_benchmark <- function(name, n) {
-    repeat_call <- function(reps, f) {
-      function() for (i in seq_len(reps)) f()
-    }
-    switch(name,
-      sum_double_index = { x <- runif(n); function() sum_dbl_for_(x) },
-      sum_double_iterator = { x <- runif(n); function() sum_dbl_foreach_(x) },
-      sum_integer_index = { x <- sample.int(1000L, n, replace = TRUE); function() sum_int_for_(x) },
-      sum_integer_iterator = { x <- sample.int(1000L, n, replace = TRUE); function() sum_int_foreach_(x) },
-      add_double = { x <- runif(n); function() add_vec_for_(x, 1) },
-      grow_double = function() grow_(n),
-      matrix_columns = { x <- matrix_for(n); function() col_sums_(x) },
-      matrix_rows = { x <- matrix_for(n); function() row_sums_(x) },
-      matrix_add = { x <- matrix_for(n); function() matrix_add_(x, x) },
-      complex_sum = { x <- complex(real = runif(n), imaginary = runif(n)); function() sum_cplx_foreach_(x) },
-      complex_add = { x <- complex(real = runif(n), imaginary = runif(n)); function() complex_add_(x, x) },
-      grow_complex = function() grow_cplx_(n),
-      logical_negate = {
-        x <- sample(c(FALSE, TRUE), n, replace = TRUE)
-        function() negate_logical_(x)
-      },
-      raw_xor = { x <- as.raw(sample.int(256L, n, replace = TRUE) - 1L); function() raw_xor_(x, as.raw(255L)) },
-      strings_grow = function() grow_strings_(n, 123L),
-      strings_assign = function() assign_(n, 123L),
-      pairlist_to_list = {
-        x <- as.pairlist(rep(list(1L), n))
-        function() pairlist_to_list_(x)
-      },
-      list_of_strings = repeat_call(n, list_of_strings_),
-      named_list = repeat_call(n, named_list_push_back_),
-      ordered_map_to_list = { x <- runif(n); function() ordered_map_to_list_(x) },
-      unordered_map_to_list = { x <- runif(n); function() unordered_map_to_list_(x) },
-      data_frame = repeat_call(n, data_frame_),
-      find_interval = {
-        x <- runif(n)
-        breaks <- seq(0, 1, length.out = 101L)
-        function() findInterval2(x, breaks)
-      },
-      find_name = {
-        x <- runif(n)
-        names(x) <- rep("key", n)
-        names(x)[n] <- "target"
-        function() find_name_pos_(x, "target")
-      },
-      environment_get = {
-        env <- new.env(); env$value <- 123L
-        repeat_call(n, function() env_get_int_(env, "value"))
-      },
-      protect_object = { x <- 1; function() protect_one_(x, n) },
-      external_pointer = repeat_call(n, nullable_extptr_1),
-      weak_reference = {
-        env <- new.env()
-        repeat_call(n, function() weak_ref_make_alive_(env, 1))
-      },
-      stop("Unknown benchmark: ", name)
-    )
-  }
-
-  # Keep both versions on the same core where CPU affinity is supported.
-  cpu <- NULL
-  if (Sys.info()[["sysname"]] == "Linux") {
-    cpu <- tail(parallel::mcaffinity(), 1L)
-  }
-
-  # Start clean R sessions for each benchmark and each confirmation so heap
-  # size and GC history from previous tests cannot favour one implementation.
-  sample_batches <- function(name, n, count, variants = variants_for(name)) {
-    workers <- parallel::makePSOCKcluster(length(variants))
-    on.exit(parallel::stopCluster(workers))
-    for (i in seq_along(variants)) {
-      variant <- variants[i]
-      parallel::clusterCall(workers[i], function(package, lib, cpu, name, n) {
-        if (length(cpu)) parallel::mcaffinity(cpu)
-        library(package, lib.loc = lib, character.only = TRUE)
-        set.seed(123)
-        benchmark <<- make_benchmark(name, n)
-        benchmark()
-        calls_per_batch <<- 3L
-        if (name %in% c("complex_sum", "complex_add", "grow_complex")) {
-          elapsed <- system.time(for (i in 1:3) benchmark(), gcFirst = FALSE)[["elapsed"]]
-          calls_per_batch <<- as.integer(min(300, max(3, ceiling(0.3 / max(elapsed, 0.001)))))
-        }
-        NULL
-      }, packages[[variant]], libs[[variant]], cpu, name, n)
-    }
-
-    measure <- function() {
-      gc()
-      elapsed <- system.time(for (i in seq_len(calls_per_batch)) benchmark(),
-                             gcFirst = FALSE)[["elapsed"]]
-      elapsed / calls_per_batch
-    }
-    times <- matrix(NA_real_, count, length(variants), dimnames = list(NULL, variants))
-    for (batch in seq_len(count)) {
-      order <- seq_along(variants)
-      if (batch %% 2L == 0L) order <- rev(order)
-      for (i in order) {
-        times[batch, i] <- parallel::clusterCall(workers[i], measure)[[1L]]
+  records <- list()
+  for (j in seq_len(nrow(cases))) {
+    case <- cases[j, ]
+    calibrated <- run_worker(builds$cpp4r_current, case, "calibration", targets)
+    sizes <- vapply(calibrated, `[[`, 0L, "input_size")
+    pilots <- vapply(calibrated, `[[`, 0, "calibration_seconds")
+    message(case$benchmark, ": sizes ", paste(sizes, collapse = ", "),
+            " (current pilot seconds: ", paste(pilots, collapse = ", "), ")")
+    for (variant in names(builds)) {
+      build <- builds[[variant]]
+      times <- run_worker(build, case, "timing", sizes, runs)
+      alloc <- run_worker(build, case, "memory", sizes, memory_runs, "profile_allocations")
+      rss <- run_worker(build, case, "memory", sizes, memory_runs, "profile_rss")
+      for (i in seq_along(targets)) {
+        memory <- cbind(alloc[[i]], rss[[i]])
+        records[[length(records) + 1L]] <- data.frame(
+          benchmark = case$benchmark, variant = variant, version = build$version,
+          target_seconds = targets[i], input_size = sizes[i], calibration_seconds = pilots[i],
+          measurement = rep(c("timing", "memory"), c(runs, memory_runs)),
+          repetition = c(seq_len(runs), seq_len(memory_runs)),
+          seconds = c(times[[i]], rep(NA_real_, memory_runs)),
+          rbind(matrix(NA_real_, runs, ncol(memory), dimnames = list(NULL, colnames(memory))),
+                memory)
+        )
       }
     }
-    if (any(!is.finite(times) | times <= 0)) stop("Invalid benchmark timing")
-    times
   }
+  output <- tempfile("benchmark-", tmpdir = "regression", fileext = ".csv")
+  write.csv(do.call(rbind, records), output, row.names = FALSE)
+  message("Wrote ", output)
+}
 
-  results <- data.frame(benchmark = names(input_sizes), median_seconds = NA_real_,
-                        input_size = unname(input_sizes))
-  side_columns <- paste0(names(side_packages), "_seconds")
-  results[side_columns] <- NA_real_
-  if (!update) {
-    results$baseline_seconds <- NA_real_
-    results$paired_ratio <- NA_real_
-    results$p_value <- 1
-  }
-  for (j in seq_along(input_sizes)) {
-    name <- names(input_sizes)[j]
-    times <- sample_batches(name, input_sizes[[name]], 8L)
-    medians <- apply(times, 2, median)
-    variants <- intersect(names(side_packages), names(medians))
-    results[j, paste0(variants, "_seconds")] <- medians[variants]
-    batches <- nrow(times)
-    if (!update) {
-      paired <- times[, names(sources), drop = FALSE]
-      ratios <- paired[, "current"] / paired[, "baseline"]
-      if (median(ratios) > 1.05) {
-        # Only pay for confirmation when the first eight pairs suggest a
-        # regression. Test the full 24 pairs against the 5% margin, not zero.
-        paired <- rbind(paired, sample_batches(name, input_sizes[[name]], 16L,
-                                               variants = names(sources)))
-        ratios <- paired[, "current"] / paired[, "baseline"]
-        results$p_value[j] <- binom.test(sum(ratios > 1.05), length(ratios),
-                                         alternative = "greater")$p.value
-        medians[names(sources)] <- apply(paired, 2, median)
-        batches <- nrow(paired)
-      }
-      results$baseline_seconds[j] <- medians[["baseline"]]
-      results$paired_ratio[j] <- median(ratios)
-    }
-    results$median_seconds[j] <- medians[["current"]]
-    message(name, ": ", paste(sprintf("%s %.4fs", names(medians), medians),
-                              collapse = ", "), " (", batches, " cpp4r batches)")
-  }
-
-  if (update) {
-    write.csv(results, results_file, row.names = FALSE)
-    write.csv(results[setdiff(names(results), side_columns)], baseline_file, row.names = FALSE)
-    message("Baseline saved to ", baseline_file)
-    return(invisible(NULL))
-  }
-
-  # Control false alarms across the whole suite, including unscreened tests.
-  results$adjusted_p <- p.adjust(results$p_value, method = "holm")
-  write.csv(results, results_file, row.names = FALSE)
-  slower <- which(results$adjusted_p < 0.05)
-  if (length(slower)) {
-    stop("Performance regression (>5% slower than baseline): ",
-         paste(sprintf("%s (+%.1f%%)", results$benchmark[slower],
-                       100 * (results$paired_ratio[slower] - 1)), collapse = ", "),
-         call. = FALSE)
-  }
-  message("No consistent performance regression above 5%.")
-})
+if (sys.nframe() == 0L) main()

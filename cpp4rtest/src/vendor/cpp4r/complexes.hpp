@@ -30,8 +30,8 @@ inline typename r_vector<r_complex>::underlying_type r_vector<r_complex>::get_el
 
 template <>
 inline typename r_vector<r_complex>::underlying_type* r_vector<r_complex>::get_p(
-    bool, SEXP data) {
-  return COMPLEX(data);
+    bool is_altrep, SEXP data) {
+  return is_altrep ? nullptr : COMPLEX(data);
 }
 
 template <>
@@ -42,9 +42,9 @@ r_vector<r_complex>::get_const_p(bool is_altrep, SEXP data) {
 }
 
 template <>
-inline void r_vector<r_complex>::get_region(SEXP x, R_xlen_t i, R_xlen_t n,
-                                            typename r_vector::underlying_type* buf) {
-  COMPLEX_GET_REGION(x, i, n, buf);
+inline R_xlen_t r_vector<r_complex>::get_region(SEXP x, R_xlen_t i, R_xlen_t n,
+                                                typename r_vector::underlying_type* buf) {
+  return COMPLEX_GET_REGION(x, i, n, buf);
 }
 
 template <>
@@ -146,6 +146,9 @@ inline bool operator==(const r_vector<r_complex>& lhs,
   if (lhs.size() != rhs.size()) return false;
   const Rcomplex* x = lhs.data_ptr();
   const Rcomplex* y = rhs.data_ptr();
+  if (x == nullptr || y == nullptr) {
+    return std::equal(lhs.begin(), lhs.end(), rhs.begin());
+  }
   for (R_xlen_t i = 0; i < lhs.size(); ++i) {
     if (!detail::complex_equal(x[i], y[i])) return false;
   }

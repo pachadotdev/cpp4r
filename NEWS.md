@@ -1,5 +1,9 @@
 # cpp4r 1.4.0
 
+* Added `for_each_region()` to scan atomic vectors without requesting contiguous ALTREP
+  storage, and `matrix::vector_ref()` to borrow the underlying vector without copying it.
+* Writable vectors now copy only live elements when reallocating. List and string
+  iterators no longer carry unused region buffers.
 * Added `environment::get()` for interned symbols and R strings.
 * Reduced overhead for named list construction, typed-list moves, and numeric map conversion.
 * Reduced the overhead of protecting R objects and constructing data frames.

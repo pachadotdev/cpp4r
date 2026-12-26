@@ -44,8 +44,8 @@ inline SEXP r_vector<SEXP>::get_oob() {
 }
 
 template <>
-inline void r_vector<SEXP>::get_region(SEXP x, R_xlen_t i, R_xlen_t n,
-                                       typename r_vector::underlying_type* buf) {
+inline R_xlen_t r_vector<SEXP>::get_region(SEXP x, R_xlen_t i, R_xlen_t n,
+                                           typename r_vector::underlying_type* buf) {
   (void)x;
   (void)i;
   (void)n;
@@ -72,18 +72,19 @@ inline void r_vector<SEXP>::set_elt(SEXP x, R_xlen_t i,
 template <>
 inline r_vector<SEXP>::r_vector(std::initializer_list<named_arg> il)
     : r_vector(unwind_protect([&] {
-        const R_xlen_t size = il.size();
-        SEXP data = PROTECT(Rf_allocVector(VECSXP, size));
-        SEXP names = PROTECT(Rf_allocVector(STRSXP, size));
-        R_xlen_t i = 0;
-        for (const auto& arg : il) {
-          SET_VECTOR_ELT(data, i, arg.value());
-          SET_STRING_ELT(names, i++, Rf_mkCharCE(arg.name(), CE_UTF8));
-        }
-        Rf_setAttrib(data, R_NamesSymbol, names);
-        UNPROTECT(2);
-        return data;
-      }), fresh_allocation_tag{}) {}
+                 const R_xlen_t size = il.size();
+                 SEXP data = PROTECT(Rf_allocVector(VECSXP, size));
+                 SEXP names = PROTECT(Rf_allocVector(STRSXP, size));
+                 R_xlen_t i = 0;
+                 for (const auto& arg : il) {
+                   SET_VECTOR_ELT(data, i, arg.value());
+                   SET_STRING_ELT(names, i++, Rf_mkCharCE(arg.name(), CE_UTF8));
+                 }
+                 Rf_setAttrib(data, R_NamesSymbol, names);
+                 UNPROTECT(2);
+                 return data;
+               }),
+               fresh_allocation_tag{}) {}
 
 template <>
 inline void r_vector<SEXP>::push_back(const named_arg& value) {
@@ -94,9 +95,8 @@ inline void r_vector<SEXP>::push_back(const named_arg& value) {
     const R_xlen_t size = Rf_xlength(names);
 
     // Names may be shared even when the list is not.
-    if (size == capacity_ && !is_altrep_ && !ALTREP(names) &&
-        !MAYBE_SHARED(data_) && !MAYBE_SHARED(names) &&
-        Rf_getAttrib(data_, R_DimSymbol) == R_NilValue) {
+    if (size == capacity_ && !is_altrep_ && !ALTREP(names) && !MAYBE_SHARED(data_) &&
+        !MAYBE_SHARED(names) && Rf_getAttrib(data_, R_DimSymbol) == R_NilValue) {
       SET_VECTOR_ELT(data_, length_, value.value());
       SET_STRING_ELT(names, length_, name);
     } else {

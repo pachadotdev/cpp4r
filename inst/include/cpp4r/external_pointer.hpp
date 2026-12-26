@@ -109,7 +109,7 @@ class external_pointer {
     if (addr == nullptr) {
       throw std::bad_weak_ptr();
     }
-    return *get();
+    return *addr;
   }
 
   pointer operator->() const {
@@ -117,14 +117,12 @@ class external_pointer {
     if (addr == nullptr) {
       throw std::bad_weak_ptr();
     }
-    return get();
+    return addr;
   }
 
   pointer release() noexcept {
-    if (get() == nullptr) {
-      return nullptr;
-    }
     pointer ptr = get();
+    if (ptr == nullptr) return nullptr;
     R_ClearExternalPtr(data_);
 
     return ptr;
@@ -136,11 +134,7 @@ class external_pointer {
     r_deleter(old_data);
   }
 
-  void swap(external_pointer& other) noexcept {
-    SEXP tmp = other.data_;
-    other.data_ = data_;
-    data_ = tmp;
-  }
+  void swap(external_pointer& other) noexcept { std::swap(data_, other.data_); }
 
   // Pacha: Support nullable external_pointer (#312)
   operator bool() const noexcept { return data_ != R_NilValue; }

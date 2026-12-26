@@ -24,6 +24,14 @@ grow_ <- function(n) {
   .Call(`_cpp11test_grow_`, n)
 }
 
+grow_reserved_ <- function(n) {
+  .Call(`_cpp11test_grow_reserved_`, n)
+}
+
+grow_preallocated_ <- function(n) {
+  .Call(`_cpp11test_grow_preallocated_`, n)
+}
+
 col_sums_ <- function(x) {
   .Call(`_cpp11test_col_sums_`, x)
 }

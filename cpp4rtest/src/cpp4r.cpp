@@ -210,6 +210,20 @@ extern "C" SEXP _cpp4rtest_grow_(SEXP n) {
   END_CPP4R
 }
 // grow.h
+cpp4r::writable::doubles grow_reserved_(R_xlen_t n);
+extern "C" SEXP _cpp4rtest_grow_reserved_(SEXP n) {
+  BEGIN_CPP4R
+    return cpp4r::as_sexp(grow_reserved_(cpp4r::as_cpp<cpp4r::decay_t<R_xlen_t>>(n)));
+  END_CPP4R
+}
+// grow.h
+cpp4r::writable::doubles grow_preallocated_(R_xlen_t n);
+extern "C" SEXP _cpp4rtest_grow_preallocated_(SEXP n) {
+  BEGIN_CPP4R
+    return cpp4r::as_sexp(grow_preallocated_(cpp4r::as_cpp<cpp4r::decay_t<R_xlen_t>>(n)));
+  END_CPP4R
+}
+// grow.h
 cpp4r::writable::complexes grow_cplx_(R_xlen_t n);
 extern "C" SEXP _cpp4rtest_grow_cplx_(SEXP n) {
   BEGIN_CPP4R
@@ -731,6 +745,34 @@ extern "C" SEXP _cpp4rtest_roundtrip_cpp_integers_(SEXP input) {
   END_CPP4R
 }
 // test-helpers.h
+bool has_numeric_storage_(SEXP x);
+extern "C" SEXP _cpp4rtest_has_numeric_storage_(SEXP x) {
+  BEGIN_CPP4R
+    return cpp4r::as_sexp(has_numeric_storage_(cpp4r::as_cpp<cpp4r::decay_t<SEXP>>(x)));
+  END_CPP4R
+}
+// test-helpers.h
+writable::logicals buffered_logicals_(SEXP input);
+extern "C" SEXP _cpp4rtest_buffered_logicals_(SEXP input) {
+  BEGIN_CPP4R
+    return cpp4r::as_sexp(buffered_logicals_(cpp4r::as_cpp<cpp4r::decay_t<SEXP>>(input)));
+  END_CPP4R
+}
+// test-helpers.h
+writable::integers edit_integers_(writable::integers x, int pos);
+extern "C" SEXP _cpp4rtest_edit_integers_(SEXP x, SEXP pos) {
+  BEGIN_CPP4R
+    return cpp4r::as_sexp(edit_integers_(cpp4r::as_cpp<cpp4r::decay_t<writable::integers>>(x), cpp4r::as_cpp<cpp4r::decay_t<int>>(pos)));
+  END_CPP4R
+}
+// test-helpers.h
+writable::list reuse_named_list_(writable::list x);
+extern "C" SEXP _cpp4rtest_reuse_named_list_(SEXP x) {
+  BEGIN_CPP4R
+    return cpp4r::as_sexp(reuse_named_list_(cpp4r::as_cpp<cpp4r::decay_t<writable::list>>(x)));
+  END_CPP4R
+}
+// test-helpers.h
 SEXP initializer_lists_(bool flag);
 extern "C" SEXP _cpp4rtest_initializer_lists_(SEXP flag) {
   BEGIN_CPP4R
@@ -944,6 +986,8 @@ static const R_CallMethodDef CallEntries[] = {
     {"_cpp4rtest_findInterval2_5", (DL_FUNC) &_cpp4rtest_findInterval2_5, 2},
     {"_cpp4rtest_findInterval3", (DL_FUNC) &_cpp4rtest_findInterval3, 2},
     {"_cpp4rtest_grow_", (DL_FUNC) &_cpp4rtest_grow_, 1},
+    {"_cpp4rtest_grow_reserved_", (DL_FUNC) &_cpp4rtest_grow_reserved_, 1},
+    {"_cpp4rtest_grow_preallocated_", (DL_FUNC) &_cpp4rtest_grow_preallocated_, 1},
     {"_cpp4rtest_grow_cplx_", (DL_FUNC) &_cpp4rtest_grow_cplx_, 1},
     {"_cpp4rtest_insert_", (DL_FUNC) &_cpp4rtest_insert_, 1},
     {"_cpp4rtest_list_of_doubles_", (DL_FUNC) &_cpp4rtest_list_of_doubles_, 0},
@@ -1017,6 +1061,10 @@ static const R_CallMethodDef CallEntries[] = {
     {"_cpp4rtest_roundtrip_cpp_complexes_", (DL_FUNC) &_cpp4rtest_roundtrip_cpp_complexes_, 1},
     {"_cpp4rtest_equal_complexes_", (DL_FUNC) &_cpp4rtest_equal_complexes_, 2},
     {"_cpp4rtest_roundtrip_cpp_integers_", (DL_FUNC) &_cpp4rtest_roundtrip_cpp_integers_, 1},
+    {"_cpp4rtest_has_numeric_storage_", (DL_FUNC) &_cpp4rtest_has_numeric_storage_, 1},
+    {"_cpp4rtest_buffered_logicals_", (DL_FUNC) &_cpp4rtest_buffered_logicals_, 1},
+    {"_cpp4rtest_edit_integers_", (DL_FUNC) &_cpp4rtest_edit_integers_, 2},
+    {"_cpp4rtest_reuse_named_list_", (DL_FUNC) &_cpp4rtest_reuse_named_list_, 1},
     {"_cpp4rtest_initializer_lists_", (DL_FUNC) &_cpp4rtest_initializer_lists_, 1},
     {"_cpp4rtest_translated_c_string_", (DL_FUNC) &_cpp4rtest_translated_c_string_, 1},
     {"_cpp4rtest_cached_name_positions_", (DL_FUNC) &_cpp4rtest_cached_name_positions_, 2},

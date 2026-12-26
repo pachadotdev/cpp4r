@@ -1,6 +1,7 @@
 #pragma once
 
 #include <string>  // for string, basic_string
+#include <utility>
 
 // C++17+: std::string_view for zero-cost string argument passing
 #if CPP4R_HAS_CXX17
@@ -36,7 +37,7 @@ class environment {
 
  public:
   environment(SEXP env) : env_(env) {}
-  environment(sexp env) : env_(env) {}
+  environment(sexp env) : env_(std::move(env)) {}
 
   // Create a new environment (R >= 4.1.0).
   // enclos: enclosing environment (parent).

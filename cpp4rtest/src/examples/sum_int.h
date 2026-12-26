@@ -21,13 +21,10 @@
 @export
 */
 [[cpp4r::register]] double sum_int_sexp_for_(SEXP x_sxp) {
-  cpp4r::integers x(x_sxp, false);
-
   double sum = 0.;
-  R_xlen_t n = x.size();
-  for (R_xlen_t i = 0; i < n; ++i) {
-    sum += x[i];
-  }
+  cpp4r::integers::for_each_region(x_sxp, [&](const int* x, R_xlen_t, R_xlen_t n) {
+    for (R_xlen_t i = 0; i < n; ++i) sum += x[i];
+  });
   return sum;
 }
 

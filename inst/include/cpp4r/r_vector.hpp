@@ -36,6 +36,19 @@ typename std::enable_if<
         !detail::r_element_mapping<typename std::decay<T>::type>::enabled,
     C>::type
 as_cpp(SEXP from) {
+#if CPP4R_HAS_CXX17
+  if constexpr (traits::use_raw_pointer<T>::value &&
+                std::is_same<C, std::vector<T>>::value) {
+    if (from != nullptr && ALTREP(from)) {
+      C out;
+      r_vector<T>::for_each_region(from, [&](const T* src, R_xlen_t offset, R_xlen_t n) {
+        if (offset == 0) out.reserve(Rf_xlength(from));
+        out.insert(out.end(), src, src + n);
+      });
+      return out;
+    }
+  }
+#endif
   auto obj = cpp4r::r_vector<T>(from);
   return {obj.begin(), obj.end()};
 }
@@ -53,8 +66,9 @@ inline void convert_regions(SEXP x, R_xlen_t len, const T* src, Region get_regio
   constexpr R_xlen_t chunk = 4096 / sizeof(T);
   T buf[chunk];
   for (R_xlen_t i = 0; i < len;) {
-    const R_xlen_t n = get_region(x, i, std::min(chunk, len - i), buf);
-    if (n <= 0) throw std::runtime_error("Could not read vector region");
+    const R_xlen_t requested = std::min(chunk, len - i);
+    const R_xlen_t n = get_region(x, i, requested, buf);
+    if (n <= 0 || n > requested) throw std::runtime_error("Could not read vector region");
     convert(buf, i, n);
     i += n;
   }
@@ -104,12 +118,25 @@ void append_elements(C& out, const r_vector<r_string>& x) {
 
 template <typename C>
 void append_elements(C& out, const r_vector<r_complex>& x) {
-  const Rcomplex* values = x.data_ptr();
-  for (R_xlen_t i = 0; i < x.size(); ++i) {
-    out.emplace_back(values[i].r, values[i].i);
+  if (const Rcomplex* values = x.data_ptr()) {
+    for (R_xlen_t i = 0; i < x.size(); ++i) {
+      out.emplace_back(values[i].r, values[i].i);
+    }
+  } else {
+    for (const auto& value : x) out.emplace_back(value.real(), value.imag());
   }
 }
 }  // namespace detail
+
+template <typename T>
+template <typename Fun>
+inline void r_vector<T>::for_each_region(SEXP data, Fun visit) {
+  static_assert(!std::is_same<underlying_type, SEXP>::value,
+                "Region reads require atomic numeric, logical, complex or raw data");
+  const sexp root(valid_type(data));
+  const auto* src = get_const_p(ALTREP(data), data);
+  detail::convert_regions(data, Rf_xlength(data), src, safe[get_region], visit);
+}
 
 template <typename C, typename T = typename std::decay<C>::type::value_type>
 typename std::enable_if<

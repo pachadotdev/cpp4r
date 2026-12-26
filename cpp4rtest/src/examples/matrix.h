@@ -129,11 +129,12 @@
     const cpp4r::doubles_matrix<>& x, const cpp4r::doubles_matrix<>& y) {
   int nrow = x.nrow();
   int ncol = x.ncol();
+  if (nrow != y.nrow() || ncol != y.ncol()) cpp4r::stop("matrix dimensions must match");
 
   cpp4r::writable::doubles_matrix<> result(nrow, ncol);
 
-  for (int i = 0; i < nrow; i++) {
-    for (int j = 0; j < ncol; j++) {
+  for (int j = 0; j < ncol; ++j) {
+    for (int i = 0; i < nrow; ++i) {
       result(i, j) = x(i, j) + y(i, j);
     }
   }

@@ -266,9 +266,9 @@ inline root_pool& pool() {
 
 CPP4R_NOINLINE inline void grow(root_pool& state, SEXP x) {
   if (state.capacity == R_XLEN_T_MAX) throw std::length_error("Protection store is full");
-  const token size = state.capacity == 0 ? 64
+  const token size = state.capacity == 0                 ? 64
                      : state.capacity > R_XLEN_T_MAX / 2 ? R_XLEN_T_MAX
-                                                       : state.capacity * 2;
+                                                         : state.capacity * 2;
   // Keep allocation and the vector's static initialization off the hot path.
   static std::vector<token> links;
   if (static_cast<size_t>(size) > links.size()) {
@@ -280,28 +280,30 @@ CPP4R_NOINLINE inline void grow(root_pool& state, SEXP x) {
   // Use a per-call continuation: GC during growth can run a finalizer that
   // allocates another cpp4r object.
   SEXP continuation = PROTECT(R_MakeUnwindCont());
-  detail::unwind_protect_with_token([&] {
-    SEXP values = PROTECT(Rf_allocVector(VECSXP, size));
-    R_PreserveObject(values);
-    if (state.capacity < size) {
-      SEXP old = state.values;
-      for (token i = 0; i < state.capacity; ++i) {
-        SET_VECTOR_ELT(values, i, VECTOR_ELT(old, i));
-      }
-      for (token i = state.capacity; i < size - 1; ++i) {
-        state.free_next[i] = i + 1;
-      }
-      state.free_next[size - 1] = state.free_head;
-      state.free_head = state.capacity;
-      state.values = values;
-      state.capacity = size;
-      if (old != nullptr) R_ReleaseObject(old);
-    } else {
-      R_ReleaseObject(values);
-    }
-    UNPROTECT(1);
-    return R_NilValue;
-  }, continuation);
+  detail::unwind_protect_with_token(
+      [&] {
+        SEXP values = PROTECT(Rf_allocVector(VECSXP, size));
+        R_PreserveObject(values);
+        if (state.capacity < size) {
+          SEXP old = state.values;
+          for (token i = 0; i < state.capacity; ++i) {
+            SET_VECTOR_ELT(values, i, VECTOR_ELT(old, i));
+          }
+          for (token i = state.capacity; i < size - 1; ++i) {
+            state.free_next[i] = i + 1;
+          }
+          state.free_next[size - 1] = state.free_head;
+          state.free_head = state.capacity;
+          state.values = values;
+          state.capacity = size;
+          if (old != nullptr) R_ReleaseObject(old);
+        } else {
+          R_ReleaseObject(values);
+        }
+        UNPROTECT(1);
+        return R_NilValue;
+      },
+      continuation);
   // On error the continuation stays rooted until R_ContinueUnwind restores the stack.
   UNPROTECT(2);
 }

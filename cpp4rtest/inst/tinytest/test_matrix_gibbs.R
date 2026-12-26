@@ -31,6 +31,7 @@ local({
   expect_true(is.matrix(result))
   expect_equal(dim(result), c(2L, 2L))
   expect_equal(result, x + y)
+  expect_error(matrix_add_(x, matrix(y, 4L, 1L)), "dimensions must match")
 })
 
 local({

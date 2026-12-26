@@ -53,7 +53,7 @@ class sexp {
   }
 
   sexp& operator=(const sexp& rhs) {
-    if (this == &rhs) return *this;
+    if (data_ == rhs.data_) return *this;
     const auto token = detail::store::insert(rhs.data_);
     detail::store::release(preserve_token_);
     data_ = rhs.data_;

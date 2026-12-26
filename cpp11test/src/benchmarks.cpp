@@ -43,6 +43,19 @@ using namespace cpp11;
   return out;
 }
 
+[[cpp11::register]] writable::doubles grow_reserved_(R_xlen_t n) {
+  writable::doubles out;
+  out.reserve(n);
+  for (R_xlen_t i = 0; i < n; ++i) out.push_back(i);
+  return out;
+}
+
+[[cpp11::register]] writable::doubles grow_preallocated_(R_xlen_t n) {
+  writable::doubles out(n);
+  for (R_xlen_t i = 0; i < n; ++i) out[i] = i;
+  return out;
+}
+
 namespace {
 template <typename S>
 writable::doubles slice_sums(const doubles_matrix<S>& x, int n) {
@@ -76,8 +89,8 @@ writable::doubles slice_sums(const doubles_matrix<S>& x, int n) {
   const int nrow = x.nrow(), ncol = x.ncol();
   if (nrow != y.nrow() || ncol != y.ncol()) stop("matrix dimensions must match");
   writable::doubles_matrix<> out(nrow, ncol);
-  for (int i = 0; i < nrow; ++i) {
-    for (int j = 0; j < ncol; ++j) out(i, j) = x(i, j) + y(i, j);
+  for (int j = 0; j < ncol; ++j) {
+    for (int i = 0; i < nrow; ++i) out(i, j) = x(i, j) + y(i, j);
   }
   return out;
 }

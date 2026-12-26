@@ -144,15 +144,6 @@ writable::complexes make_complex_(doubles real, doubles imag) {
   return result;
 }
 
-static writable::complexes complex_add_scalar(const complexes& x, const complexes& y) {
-  R_xlen_t n = x.size();
-  writable::complexes result(n);
-  for (R_xlen_t i = 0; i < n; ++i) {
-    result[i] = r_complex(x[i].real() + y[i].real(), x[i].imag() + y[i].imag());
-  }
-  return result;
-}
-
 /* roxygen
 @title Add Complex Vectors on 'C++' Side (typed in, complexes out)
 @description Test suite
@@ -164,17 +155,22 @@ static writable::complexes complex_add_scalar(const complexes& x, const complexe
 writable::complexes complex_add_(complexes x, complexes y) {
   R_xlen_t n = x.size();
   if (y.size() != n) throw std::length_error("Complex vectors must have equal lengths");
-  if (x.is_altrep() || y.is_altrep()) return complex_add_scalar(x, y);
   writable::complexes result(n);
-
-  for (R_xlen_t i = 0; i < n; ++i) {
-    const Rcomplex a = complex_value_at(x, i), b = complex_value_at(y, i);
-    // Keep the scalar path for NA/NaN payload propagation.
-    if (!std::isfinite(a.r) || !std::isfinite(a.i) || !std::isfinite(b.r) ||
-        !std::isfinite(b.i)) {
-      return complex_add_scalar(x, y);
+  R_xlen_t i = 0;
+  if (!x.is_altrep() && !y.is_altrep()) {
+    Rcomplex* out = result.data_ptr_writable();
+    for (; i < n; ++i) {
+      const Rcomplex a = x.data_ptr()[i], b = y.data_ptr()[i];
+      if (!std::isfinite(a.r) || !std::isfinite(a.i) || !std::isfinite(b.r) ||
+          !std::isfinite(b.i))
+        break;
+      out[i] = Rcomplex{a.r + b.r, a.i + b.i};
     }
-    result[i] = Rcomplex{a.r + b.r, a.i + b.i};
+  }
+  // Preserve NA/NaN payloads without allocating again or replaying the finite prefix.
+  for (; i < n; ++i) {
+    const auto a = x[i], b = y[i];
+    result[i] = r_complex(a.real() + b.real(), a.imag() + b.imag());
   }
 
   return result;

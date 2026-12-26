@@ -25,6 +25,10 @@ grow_ <- function(n) {
     .Call(`_Rcpptest_grow_`, n)
 }
 
+grow_preallocated_ <- function(n) {
+    .Call(`_Rcpptest_grow_preallocated_`, n)
+}
+
 col_sums_ <- function(x) {
     .Call(`_Rcpptest_col_sums_`, x)
 }

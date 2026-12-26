@@ -43,9 +43,38 @@ using namespace cpp4r;
 
 [[cpp4r::register]] SEXP roundtrip_cpp_integers_(SEXP input) {
   auto values = as_cpp<std::vector<int>>(input);
-  writable::integers result(static_cast<R_xlen_t>(values.size()));
-  for (size_t i = 0; i < values.size(); ++i) result[i] = values[i];
-  return result;
+  return writable::integers(values.begin(), values.end());
+}
+
+[[cpp4r::register]] bool has_numeric_storage_(SEXP x) {
+  if (TYPEOF(x) == INTSXP) return INTEGER_OR_NULL(x) != nullptr;
+  if (TYPEOF(x) == REALSXP) return REAL_OR_NULL(x) != nullptr;
+  throw std::invalid_argument("Expected an integer or double vector");
+}
+
+[[cpp4r::register]] writable::logicals buffered_logicals_(SEXP input) {
+  // Exercise region reads on R builds without compact logical sequences.
+  logicals x(input, true);
+  writable::logicals out(x.size());
+  if (x.empty()) return out;
+  auto it = x.begin();
+  it += x.size() - 1;
+  out[0] = *it;
+  for (R_xlen_t i = 1; i < x.size(); ++i) out[i] = *--it;
+  return out;
+}
+
+[[cpp4r::register]] writable::integers edit_integers_(writable::integers x, int pos) {
+  x.erase(pos);
+  x.insert(0, 42);
+  return x;
+}
+
+[[cpp4r::register]] writable::list reuse_named_list_(writable::list x) {
+  x.pop_back();
+  x.reserve(x.size() + 4);
+  x.push_back(as_sexp(42));
+  return x;
 }
 
 [[cpp4r::register]] SEXP initializer_lists_(bool flag) {
@@ -303,9 +332,10 @@ int iterator_count_(doubles x, double value) {
     stop("mask must be a single byte");
   }
   writable::raws result(x.size());
-  Rbyte m = mask[0];
-  for (R_xlen_t i = 0; i < x.size(); ++i) {
-    result[i] = x[i] ^ m;
-  }
+  const Rbyte m = mask[0];
+  Rbyte* dst = result.data_ptr_writable();
+  raws::for_each_region(x.data(), [&](const Rbyte* src, R_xlen_t offset, R_xlen_t n) {
+    for (R_xlen_t i = 0; i < n; ++i) dst[offset + i] = src[i] ^ m;
+  });
   return result;
 }

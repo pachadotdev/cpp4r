@@ -121,10 +121,10 @@ enable_if_integral<T, T> as_cpp(SEXP from) {
     }
   } else if (Rf_isReal(from)) {
     if (Rf_xlength(from) == 1) {
-      if (ISNA(REAL_ELT(from, 0))) {
+      const double value = REAL_ELT(from, 0);
+      if (ISNA(value)) {
         return NA_INTEGER;
       }
-      double value = REAL_ELT(from, 0);
       if (is_convertible_without_loss_to_integer(value)) {
         return value;
       }
@@ -175,10 +175,11 @@ enable_if_floating_point<T, T> as_cpp(SEXP from) {
   // All 32 bit integers can be coerced to doubles, so we just convert them.
   if (Rf_isInteger(from)) {
     if (Rf_xlength(from) == 1) {
-      if (INTEGER_ELT(from, 0) == NA_INTEGER) {
+      const int value = INTEGER_ELT(from, 0);
+      if (value == NA_INTEGER) {
         return NA_REAL;
       }
-      return INTEGER_ELT(from, 0);
+      return value;
     }
   }
 

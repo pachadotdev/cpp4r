@@ -48,6 +48,20 @@ extern "C" SEXP _cpp11test_grow_(SEXP n) {
   END_CPP11
 }
 // benchmarks.cpp
+writable::doubles grow_reserved_(R_xlen_t n);
+extern "C" SEXP _cpp11test_grow_reserved_(SEXP n) {
+  BEGIN_CPP11
+    return cpp11::as_sexp(grow_reserved_(cpp11::as_cpp<cpp11::decay_t<R_xlen_t>>(n)));
+  END_CPP11
+}
+// benchmarks.cpp
+writable::doubles grow_preallocated_(R_xlen_t n);
+extern "C" SEXP _cpp11test_grow_preallocated_(SEXP n) {
+  BEGIN_CPP11
+    return cpp11::as_sexp(grow_preallocated_(cpp11::as_cpp<cpp11::decay_t<R_xlen_t>>(n)));
+  END_CPP11
+}
+// benchmarks.cpp
 writable::doubles col_sums_(doubles_matrix<by_column> x);
 extern "C" SEXP _cpp11test_col_sums_(SEXP x) {
   BEGIN_CPP11
@@ -192,6 +206,8 @@ static const R_CallMethodDef CallEntries[] = {
     {"_cpp11test_findInterval2",          (DL_FUNC) &_cpp11test_findInterval2,          2},
     {"_cpp11test_find_name_pos_",         (DL_FUNC) &_cpp11test_find_name_pos_,         2},
     {"_cpp11test_grow_",                  (DL_FUNC) &_cpp11test_grow_,                  1},
+    {"_cpp11test_grow_preallocated_",     (DL_FUNC) &_cpp11test_grow_preallocated_,     1},
+    {"_cpp11test_grow_reserved_",         (DL_FUNC) &_cpp11test_grow_reserved_,         1},
     {"_cpp11test_grow_strings_",          (DL_FUNC) &_cpp11test_grow_strings_,          2},
     {"_cpp11test_list_of_strings_",       (DL_FUNC) &_cpp11test_list_of_strings_,       0},
     {"_cpp11test_matrix_add_",            (DL_FUNC) &_cpp11test_matrix_add_,            2},

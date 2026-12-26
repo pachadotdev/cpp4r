@@ -111,11 +111,15 @@ class r_vector {
   CPP4R_NODISCARD bool empty() const;
   CPP4R_NODISCARD SEXP data() const;
 
-  // Fast-path pointer accessor to avoid REAL(data()) overhead in tight loops
-  // Returns nullptr for ALTREP or writable vectors - use data_p_ field for those cases
+  // Numeric pointer iterators require dense storage. Proxy types may return nullptr.
   CPP4R_NODISCARD CPP4R_ALWAYS_INLINE const underlying_type* data_ptr() const noexcept {
     return data_p_;
   }
+
+  // Read an atomic SEXP before constructing a potentially materializing wrapper.
+  // The callback receives (pointer, offset, count); the pointer is borrowed.
+  template <typename Fun>
+  static void for_each_region(SEXP data, Fun visit);
 
   CPP4R_NODISCARD const sexp attr(const char* name) const;
   CPP4R_NODISCARD const sexp attr(const std::string& name) const;
@@ -143,7 +147,9 @@ class r_vector {
     // Don't attempt ALTREP region buffering for tiny vectors (cheap per-elt
     // access is preferable). Tunable threshold.
     static constexpr R_xlen_t BUF_THRESHOLD = static_cast<R_xlen_t>(256);
-    std::array<underlying_type, BUF_CAP> buf_;
+    // Lists and strings never support region reads.
+    std::array<underlying_type, std::is_same<underlying_type, SEXP>::value ? 0 : BUF_CAP>
+        buf_;
     R_xlen_t block_start_ = 0;
     R_xlen_t length_ = 0;
 
@@ -210,7 +216,7 @@ class r_vector {
   // Implemented in specialization
   static underlying_type const* get_const_p(bool is_altrep, SEXP data);
   // Implemented in specialization
-  static void get_region(SEXP x, R_xlen_t i, R_xlen_t n, underlying_type* buf);
+  static R_xlen_t get_region(SEXP x, R_xlen_t i, R_xlen_t n, underlying_type* buf);
   // Implemented in specialization
   static SEXPTYPE get_sexptype();
   // Implemented in specialization (throws by default, specialization in list type)
@@ -310,7 +316,13 @@ class r_vector : public cpp4r::r_vector<T> {
                                     int> = 0>
   void push_back(const U& value) {
     ensure_capacity();
-    data_p_[length_++] = Rcomplex{value.real(), value.imag()};
+    const Rcomplex z{value.real(), value.imag()};
+    if (data_p_ != nullptr) {
+      data_p_[length_] = z;
+    } else {
+      set_elt(data_, length_, z);
+    }
+    ++length_;
   }
   template <typename U = T,
             typename std::enable_if<std::is_same<U, r_string>::value>::type* = nullptr>
@@ -387,7 +399,7 @@ class r_vector : public cpp4r::r_vector<T> {
   using cpp4r::r_vector<T>::size;
 
   // Fast-path pointer accessor for writable vectors
-  // Returns nullptr for ALTREP vectors
+  // Proxy types may return nullptr for ALTREP vectors.
   CPP4R_NODISCARD CPP4R_ALWAYS_INLINE underlying_type* data_ptr_writable() noexcept {
     return data_p_;
   }
@@ -496,9 +508,9 @@ class r_vector : public cpp4r::r_vector<T> {
 
  private:
   void ensure_capacity();
-  static SEXP reserve_data(SEXP x, bool is_altrep, R_xlen_t size);
-  static SEXP resize_data(SEXP x, bool is_altrep, R_xlen_t size);
-  static SEXP resize_names(SEXP x, R_xlen_t size);
+  SEXP reserve_data(SEXP x, bool is_altrep, R_xlen_t size) const;
+  SEXP resize_data(SEXP x, bool is_altrep, R_xlen_t size) const;
+  SEXP resize_names(SEXP x, R_xlen_t size) const;
 
   using cpp4r::r_vector<T>::get_elt;
   using cpp4r::r_vector<T>::get_p;

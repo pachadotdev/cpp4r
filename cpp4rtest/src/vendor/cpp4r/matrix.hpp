@@ -120,7 +120,9 @@ struct matrix_slices<by_column> : public matrix_dims {
   CPP4R_ALWAYS_INLINE int nslices() const noexcept { return ncol(); }
   CPP4R_ALWAYS_INLINE int slice_size() const noexcept { return nrow(); }
   CPP4R_ALWAYS_INLINE int slice_stride() const noexcept { return 1; }
-  CPP4R_ALWAYS_INLINE int slice_offset(int pos) const noexcept { return pos * nrow(); }
+  CPP4R_ALWAYS_INLINE R_xlen_t slice_offset(int pos) const noexcept {
+    return static_cast<R_xlen_t>(pos) * nrow();
+  }
 };
 
 template <typename V, typename T, typename S = by_column>
@@ -136,7 +138,8 @@ class matrix : public matrix_slices<S> {
 
   class slice {
     const matrix& parent_;
-    int index_, offset_;
+    int index_;
+    R_xlen_t offset_;
 
    public:
     slice(const matrix& parent, int index)
@@ -226,6 +229,8 @@ class matrix : public matrix_slices<S> {
   using matrix_slices<S>::slice_offset;
 
   V vector() const { return vector_; }
+  const r_vector<scalar_type>& vector_ref() const& noexcept { return vector_; }
+  const r_vector<scalar_type>& vector_ref() const&& = delete;
   SEXP data() const { return vector_.data(); }
   R_xlen_t size() const { return vector_.size(); }
   operator SEXP() const { return SEXP(vector_); }

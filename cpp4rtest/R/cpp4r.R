@@ -233,6 +233,22 @@ grow_ <- function(n) {
 	.Call(`_cpp4rtest_grow_`, n)
 }
 
+#' @title Grow a Double Vector with Reserved Capacity
+#' @description Test suite
+#' @param n length of the vector
+#' @export
+grow_reserved_ <- function(n) {
+	.Call(`_cpp4rtest_grow_reserved_`, n)
+}
+
+#' @title Fill a Preallocated Double Vector
+#' @description Test suite
+#' @param n length of the vector
+#' @export
+grow_preallocated_ <- function(n) {
+	.Call(`_cpp4rtest_grow_preallocated_`, n)
+}
+
 #' @title Grow a Complex Vector on 'C++' Side (SEXP in, SEXP out)
 #' @description Test suite
 #' @param n length of the vector to grow
@@ -779,6 +795,22 @@ equal_complexes_ <- function(x, y) {
 
 roundtrip_cpp_integers_ <- function(input) {
 	.Call(`_cpp4rtest_roundtrip_cpp_integers_`, input)
+}
+
+has_numeric_storage_ <- function(x) {
+	.Call(`_cpp4rtest_has_numeric_storage_`, x)
+}
+
+buffered_logicals_ <- function(input) {
+	.Call(`_cpp4rtest_buffered_logicals_`, input)
+}
+
+edit_integers_ <- function(x, pos) {
+	.Call(`_cpp4rtest_edit_integers_`, x, pos)
+}
+
+reuse_named_list_ <- function(x) {
+	.Call(`_cpp4rtest_reuse_named_list_`, x)
 }
 
 initializer_lists_ <- function(flag) {

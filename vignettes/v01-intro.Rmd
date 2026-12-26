@@ -284,6 +284,37 @@ x.push_back(10.01);
 cpp4r::as_integers(x);  // throws: 10.01 is not representable as int
 ```
 
+### Working with large vectors
+
+When the output size is known, construct `writable::doubles out(n)` and fill it by
+index, or call `out.reserve(n)` on an empty vector before appending `n` values.
+Otherwise growth can copy the data several times, including a final copy to trim
+unused capacity when returning to R.
+
+The pointer iterators of `doubles` and `integers` require contiguous storage. To
+scan a compact ALTREP input without first requesting a full data pointer, accept
+the original `SEXP` and call `for_each_region()`:
+
+```cpp
+[[cpp4r::register]] double sum_regions(SEXP x) {
+  double total = 0;
+  cpp4r::doubles::for_each_region(x, [&](const double* values, R_xlen_t offset,
+                                         R_xlen_t count) {
+    for (R_xlen_t i = 0; i < count; ++i) total += values[i];
+  });
+  return total;
+}
+```
+
+The callback receives a borrowed pointer, the zero-based offset in the original
+vector and the number of values in this region. The pointer is valid only during
+the callback. Dense inputs can be visited in one call; lazy inputs are read in
+bounded chunks. The same interface is available for integers, logicals, raw
+bytes and complex numbers, using their underlying R storage types.
+
+For matrices, `const auto& values = x.vector_ref()` borrows a read-only view
+while `x` is alive. Use `x.vector()` when a separate vector object is needed.
+
 ### Strings
 
 Strings are among the trickiest types in Rapi. A character vector (`STRSXP`) is an array of

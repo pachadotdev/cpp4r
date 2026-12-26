@@ -71,6 +71,16 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// grow_preallocated_
+NumericVector grow_preallocated_(R_xlen_t n);
+RcppExport SEXP _Rcpptest_grow_preallocated_(SEXP nSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::traits::input_parameter< R_xlen_t >::type n(nSEXP);
+    rcpp_result_gen = Rcpp::wrap(grow_preallocated_(n));
+    return rcpp_result_gen;
+END_RCPP
+}
 // col_sums_
 NumericVector col_sums_(NumericMatrix x);
 RcppExport SEXP _Rcpptest_col_sums_(SEXP xSEXP) {
@@ -304,6 +314,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_Rcpptest_sum_int_foreach_", (DL_FUNC) &_Rcpptest_sum_int_foreach_, 1},
     {"_Rcpptest_add_vec_for_", (DL_FUNC) &_Rcpptest_add_vec_for_, 2},
     {"_Rcpptest_grow_", (DL_FUNC) &_Rcpptest_grow_, 1},
+    {"_Rcpptest_grow_preallocated_", (DL_FUNC) &_Rcpptest_grow_preallocated_, 1},
     {"_Rcpptest_col_sums_", (DL_FUNC) &_Rcpptest_col_sums_, 1},
     {"_Rcpptest_row_sums_", (DL_FUNC) &_Rcpptest_row_sums_, 1},
     {"_Rcpptest_matrix_add_", (DL_FUNC) &_Rcpptest_matrix_add_, 2},

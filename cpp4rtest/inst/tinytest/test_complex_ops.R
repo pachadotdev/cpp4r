@@ -66,4 +66,6 @@ local({
   expect_error(make_complex_(1, numeric()), "equal lengths")
   expect_identical(complex_add_(complex(), complex()), complex())
   expect_identical(complex_add_(x, rep(1 + 1i, length(x))), x + (1 + 1i))
+  late <- c(rep(1 + 2i, 1025), NaN + 3i, NA_complex_, 4 - 5i)
+  expect_identical(complex_add_(late, late), late + late)
 })

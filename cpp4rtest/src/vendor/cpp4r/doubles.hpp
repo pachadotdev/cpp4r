@@ -43,9 +43,9 @@ inline typename r_vector<double>::underlying_type const* r_vector<double>::get_c
 }
 
 template <>
-inline void r_vector<double>::get_region(SEXP x, R_xlen_t i, R_xlen_t n,
-                                         typename r_vector::underlying_type* buf) {
-  REAL_GET_REGION(x, i, n, buf);
+inline R_xlen_t r_vector<double>::get_region(SEXP x, R_xlen_t i, R_xlen_t n,
+                                             typename r_vector::underlying_type* buf) {
+  return REAL_GET_REGION(x, i, n, buf);
 }
 
 template <>

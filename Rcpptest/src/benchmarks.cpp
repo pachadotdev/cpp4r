@@ -81,6 +81,13 @@ NumericVector grow_(R_xlen_t n) {
 }
 
 // [[Rcpp::export(rng = false)]]
+NumericVector grow_preallocated_(R_xlen_t n) {
+  NumericVector out(n);
+  for (R_xlen_t i = 0; i < n; ++i) out[i] = i;
+  return out;
+}
+
+// [[Rcpp::export(rng = false)]]
 NumericVector col_sums_(NumericMatrix x) {
   NumericVector out(x.ncol());
   for (int j = 0; j < x.ncol(); ++j) slice_sum(x.column(j), out[j]);
@@ -99,8 +106,8 @@ NumericMatrix matrix_add_(const NumericMatrix& x, const NumericMatrix& y) {
   const int nrow = x.nrow(), ncol = x.ncol();
   if (nrow != y.nrow() || ncol != y.ncol()) stop("matrix dimensions must match");
   NumericMatrix out(nrow, ncol);
-  for (int i = 0; i < nrow; ++i) {
-    for (int j = 0; j < ncol; ++j) out(i, j) = x(i, j) + y(i, j);
+  for (int j = 0; j < ncol; ++j) {
+    for (int i = 0; i < nrow; ++i) out(i, j) = x(i, j) + y(i, j);
   }
   return out;
 }

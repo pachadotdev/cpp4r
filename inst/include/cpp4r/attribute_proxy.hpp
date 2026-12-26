@@ -19,27 +19,38 @@ class sexp;
 
 namespace detail {
 
+inline bool attribute_matches(const char* name, const char* literal) noexcept {
+  return std::strcmp(name, literal) == 0;
+}
+
+#if CPP4R_HAS_CXX17
+inline bool attribute_matches(std::string_view name, const char* literal) noexcept {
+  return name == literal;
+}
+#endif
+
 // R's preinstalled symbols for common attribute names, or nullptr for any other name.
-inline SEXP attribute_symbol(const char* name) noexcept {
+template <typename Name>
+inline SEXP attribute_symbol(Name name) noexcept {
   switch (name[0]) {
     case 'n':
-      if (std::strcmp(name, "names") == 0) return R_NamesSymbol;
+      if (attribute_matches(name, "names")) return R_NamesSymbol;
       break;
     case 'c':
-      if (std::strcmp(name, "class") == 0) return R_ClassSymbol;
+      if (attribute_matches(name, "class")) return R_ClassSymbol;
       break;
     case 'd':
-      if (std::strcmp(name, "dim") == 0) return R_DimSymbol;
-      if (std::strcmp(name, "dimnames") == 0) return R_DimNamesSymbol;
+      if (attribute_matches(name, "dim")) return R_DimSymbol;
+      if (attribute_matches(name, "dimnames")) return R_DimNamesSymbol;
       break;
     case 'r':
-      if (std::strcmp(name, "row.names") == 0) return R_RowNamesSymbol;
+      if (attribute_matches(name, "row.names")) return R_RowNamesSymbol;
       break;
     case 'l':
-      if (std::strcmp(name, "levels") == 0) return R_LevelsSymbol;
+      if (attribute_matches(name, "levels")) return R_LevelsSymbol;
       break;
     case 't':
-      if (std::strcmp(name, "tsp") == 0) return R_TspSymbol;
+      if (attribute_matches(name, "tsp")) return R_TspSymbol;
       break;
   }
   return nullptr;
@@ -50,6 +61,13 @@ inline SEXP install_attribute(const char* name) {
   const SEXP symbol = attribute_symbol(name);
   return symbol != nullptr ? symbol : safe[Rf_install](name);
 }
+
+#if CPP4R_HAS_CXX17
+inline SEXP install_attribute(std::string_view name) {
+  const SEXP symbol = name.empty() ? nullptr : attribute_symbol(name);
+  return symbol != nullptr ? symbol : safe[Rf_install](std::string(name).c_str());
+}
+#endif
 
 }  // namespace detail
 
@@ -69,7 +87,7 @@ class attribute_proxy {
 #if CPP4R_HAS_CXX17
   // C++17+: accept string_view directly, avoiding a temporary std::string at call sites
   attribute_proxy(const T& parent, std::string_view index)
-      : parent_(parent), symbol_(detail::install_attribute(std::string(index).c_str())) {}
+      : parent_(parent), symbol_(detail::install_attribute(index)) {}
 #endif
 
   attribute_proxy(const T& parent, SEXP index) : parent_(parent), symbol_(index) {}

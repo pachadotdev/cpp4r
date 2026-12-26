@@ -7,13 +7,6 @@
   writable::list result;
 
   double one = 1.0, two = 2.0, three = 3.0;
-  // int four = 4;
-  // bool five = false;
-  // const char* six = "six";
-  std::string seven = "seven";
-  std::vector<int> eight = {8, 8, 8};
-  std::vector<double> nine = {9.0, 9.0, 9.0};
-  std::vector<std::string> ten = {"ten", "ten"};
 
   result.push_back({"one"_nm = one});                     // Using literal + assignment
   result.push_back(named_arg("two", two));                // Using named_arg constructor

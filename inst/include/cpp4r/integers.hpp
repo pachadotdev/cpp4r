@@ -44,9 +44,9 @@ inline typename r_vector<int>::underlying_type const* r_vector<int>::get_const_p
 }
 
 template <>
-inline void r_vector<int>::get_region(SEXP x, R_xlen_t i, R_xlen_t n,
-                                      typename r_vector::underlying_type* buf) {
-  INTEGER_GET_REGION(x, i, n, buf);
+inline R_xlen_t r_vector<int>::get_region(SEXP x, R_xlen_t i, R_xlen_t n,
+                                          typename r_vector::underlying_type* buf) {
+  return INTEGER_GET_REGION(x, i, n, buf);
 }
 
 template <>

@@ -1,6 +1,11 @@
 # Tests for logical vector operations
 
 local({
+  x <- rep(c(TRUE, NA, FALSE), 129L)
+  expect_identical(cpp4rtest:::buffered_logicals_(x), rev(x))
+})
+
+local({
   x <- c(TRUE, FALSE, TRUE)
   expect_equal(as.logical(negate_logical_(x)), c(FALSE, TRUE, FALSE))
 })

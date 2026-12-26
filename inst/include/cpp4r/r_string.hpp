@@ -70,7 +70,7 @@ class r_string {
   // C++17+: compare against a string_view without allocating a temporary std::string
   bool operator==(std::string_view rhs) const {
     if (const char* utf8 = detail::utf8_char_or_null(data_)) {
-      return std::string_view(utf8) == rhs;
+      return std::string_view(utf8, static_cast<size_t>(Rf_xlength(data_))) == rhs;
     }
     return static_cast<std::string>(*this) == rhs;
   }
@@ -99,7 +99,7 @@ template <typename T, typename R = void>
 using enable_if_r_string = enable_if_t<std::is_same<T, cpp4r::r_string>::value, R>;
 
 template <typename T>
-enable_if_r_string<T, SEXP> as_sexp(T from) {
+enable_if_r_string<T, SEXP> as_sexp(const T& from) {
   const SEXP str = from;
   return unwind_protect([&] {
     SEXP res = PROTECT(Rf_allocVector(STRSXP, 1));

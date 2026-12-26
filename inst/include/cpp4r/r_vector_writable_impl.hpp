@@ -153,6 +153,13 @@ template <typename T>
 template <typename Iter>
 inline r_vector<T>::r_vector(Iter first, Iter last) : r_vector() {
   reserve(last - first);
+#if CPP4R_HAS_CXX17
+  if constexpr (traits::use_raw_pointer<T>::value) {
+    std::copy(first, last, data_p_);
+    length_ = capacity_;
+    return;
+  }
+#endif
   while (first != last) {
     push_back(*first);
     ++first;
@@ -318,8 +325,11 @@ inline typename r_vector<T>::reference r_vector<T>::at(const r_string& name) con
 
 template <typename T>
 inline void r_vector<T>::ensure_capacity() {
-  while (CPP4R_UNLIKELY(length_ >= capacity_)) {
-    reserve(capacity_ == 0 ? 1 : capacity_ * 2);
+  if (CPP4R_UNLIKELY(length_ >= capacity_)) {
+    if (capacity_ >= R_XLEN_T_MAX) throw std::length_error("Vector is full");
+    reserve(capacity_ == 0                 ? 1
+            : capacity_ > R_XLEN_T_MAX / 2 ? R_XLEN_T_MAX
+                                           : capacity_ * 2);
   }
 }
 
@@ -337,6 +347,7 @@ inline void r_vector<T>::push_back(T value) {
 
 template <typename T>
 inline void r_vector<T>::pop_back() {
+  if (length_ == 0) throw std::out_of_range("r_vector");
   --length_;
 }
 
@@ -348,10 +359,7 @@ inline void r_vector<T>::resize(R_xlen_t count) {
 
 /// Reserve a new capacity and copy all elements over
 ///
-/// SAFETY: The new capacity is allowed to be smaller than the current capacity, which
-/// is used in the `SEXP` conversion operator during truncation, but if that occurs then
-/// we also need to update the `length_`, so if you need to truncate then you should call
-/// `resize()` instead.
+/// The SEXP conversion operator also uses this to truncate unused capacity.
 template <typename T>
 inline void r_vector<T>::reserve(R_xlen_t new_capacity) {
   // A default-constructed vector still needs a typed allocation for resize(0).
@@ -359,26 +367,30 @@ inline void r_vector<T>::reserve(R_xlen_t new_capacity) {
 
   const auto old_protect = protect_;
 
-  const SEXP data = (data_ == R_NilValue) ? safe[Rf_allocVector](get_sexptype(), new_capacity)
-                                         : reserve_data(data_, is_altrep_, new_capacity);
+  const SEXP data = (data_ == R_NilValue)
+                        ? safe[Rf_allocVector](get_sexptype(), new_capacity)
+                        : reserve_data(data_, is_altrep_, new_capacity);
   protect_ = detail::store::insert(data);
   data_ = data;
   is_altrep_ = ALTREP(data_);
   data_p_ = get_p(is_altrep_, data_);
   capacity_ = new_capacity;
+  length_ = std::min(length_, capacity_);
 
   detail::store::release(old_protect);
 }
 
 template <typename T>
 inline typename r_vector<T>::iterator r_vector<T>::insert(R_xlen_t pos, T value) {
+  if (pos < 0 || pos > length_) throw std::out_of_range("r_vector");
   push_back(value);
 
-  R_xlen_t i = length_ - 1;
-  while (i > pos) {
-    operator[](i) = (T) operator[](i - 1);
-    --i;
-  };
+  if (data_p_ != nullptr && !is_altrep_) {
+    std::memmove(data_p_ + pos + 1, data_p_ + pos,
+                 (length_ - pos - 1) * sizeof(underlying_type));
+  } else {
+    for (R_xlen_t i = length_ - 1; i > pos; --i) operator[](i) = (T) operator[](i - 1);
+  }
   operator[](pos) = value;
 
   return begin() + pos;
@@ -386,10 +398,12 @@ inline typename r_vector<T>::iterator r_vector<T>::insert(R_xlen_t pos, T value)
 
 template <typename T>
 inline typename r_vector<T>::iterator r_vector<T>::erase(R_xlen_t pos) {
-  R_xlen_t i = pos;
-  while (i < length_ - 1) {
-    operator[](i) = (T) operator[](i + 1);
-    ++i;
+  if (pos < 0 || pos >= length_) throw std::out_of_range("r_vector");
+  if (data_p_ != nullptr && !is_altrep_) {
+    std::memmove(data_p_ + pos, data_p_ + pos + 1,
+                 (length_ - pos - 1) * sizeof(underlying_type));
+  } else {
+    for (R_xlen_t i = pos; i < length_ - 1; ++i) operator[](i) = (T) operator[](i + 1);
   }
   pop_back();
 
@@ -566,7 +580,7 @@ inline void r_vector<T>::proxy::assign_string(std::string_view rhs) {
   }
   unwind_protect([&] {
     SEXP ch = PROTECT(Rf_mkCharLenCE(rhs.empty() ? "" : rhs.data(),
-                                    static_cast<int>(rhs.size()), CE_UTF8));
+                                     static_cast<int>(rhs.size()), CE_UTF8));
     set(ch);
     UNPROTECT(1);
   });
@@ -832,16 +846,7 @@ inline typename r_vector<T>::proxy r_vector<T>::generic_iterator::operator*() co
 template <typename T>
 inline typename r_vector<T>::generic_iterator& r_vector<T>::generic_iterator::operator+=(
     R_xlen_t rhs) {
-  pos_ += rhs;
-#if CPP4R_HAS_CXX20
-  if (length_ > 0 && pos_ >= block_start_ + length_) [[unlikely]] {
-    fill_buf(pos_);
-  }
-#else
-  if (CPP4R_UNLIKELY(length_ > 0 && pos_ >= block_start_ + length_)) {
-    fill_buf(pos_);
-  }
-#endif
+  r_vector::generic_const_iterator::operator+=(rhs);
   return *this;
 }
 
@@ -862,7 +867,7 @@ inline typename r_vector<T>::generic_iterator r_vector<T>::generic_iterator::ope
 /// SAFETY: For use only by `reserve()`! This won't retain the `dim` or `dimnames`
 /// attributes (which doesn't make much sense anyways).
 template <typename T>
-inline SEXP r_vector<T>::reserve_data(SEXP x, bool is_altrep, R_xlen_t size) {
+inline SEXP r_vector<T>::reserve_data(SEXP x, bool is_altrep, R_xlen_t size) const {
   // Resize core data
   SEXP out = PROTECT(resize_data(x, is_altrep, size));
 
@@ -891,23 +896,32 @@ inline SEXP r_vector<T>::reserve_data(SEXP x, bool is_altrep, R_xlen_t size) {
 }
 
 template <typename T>
-inline SEXP r_vector<T>::resize_data(SEXP x, bool is_altrep, R_xlen_t size) {
+inline SEXP r_vector<T>::resize_data(SEXP x, bool is_altrep, R_xlen_t size) const {
   underlying_type const* v_x = get_const_p(is_altrep, x);
 
   SEXP out = PROTECT(safe[Rf_allocVector](get_sexptype(), size));
   underlying_type* v_out = get_p(ALTREP(out), out);
 
-  const R_xlen_t x_size = Rf_xlength(x);
-  const R_xlen_t copy_size = (x_size > size) ? size : x_size;
+  // The backing SEXP can be much larger than the live prefix after reserve/clear.
+  const R_xlen_t copy_size = std::min(length_, size);
 
   // Copy over data from `x` up to `copy_size` (we could be truncating so don't blindly
   // copy everything from `x`)
   if (v_x != nullptr && v_out != nullptr) {
     std::memcpy(v_out, v_x, copy_size * sizeof(underlying_type));
+  } else if (v_out != nullptr) {
+    for (R_xlen_t i = 0; i < copy_size;) {
+      const auto n = safe[cpp4r::r_vector<T>::get_region](x, i, copy_size - i, v_out + i);
+      if (n <= 0 || n > copy_size - i) {
+        UNPROTECT(1);
+        throw std::runtime_error("Could not read vector region");
+      }
+      i += n;
+    }
   } else {
-    // Handles ALTREP `x` with no const pointer, VECSXP, STRSXP
+    // Keep the R write barrier for VECSXP and STRSXP.
     for (R_xlen_t i = 0; i < copy_size; ++i) {
-      set_elt(out, i, get_elt(x, i));
+      set_elt(out, i, v_x != nullptr ? v_x[i] : get_elt(x, i));
     }
   }
 
@@ -916,16 +930,15 @@ inline SEXP r_vector<T>::resize_data(SEXP x, bool is_altrep, R_xlen_t size) {
 }
 
 template <typename T>
-inline SEXP r_vector<T>::resize_names(SEXP x, R_xlen_t size) {
-  const SEXP* v_x = STRING_PTR_RO(x);
+inline SEXP r_vector<T>::resize_names(SEXP x, R_xlen_t size) const {
+  const SEXP* v_x = ALTREP(x) ? nullptr : STRING_PTR_RO(x);
 
   SEXP out = PROTECT(safe[Rf_allocVector](STRSXP, size));
 
-  const R_xlen_t x_size = Rf_xlength(x);
-  const R_xlen_t copy_size = (x_size > size) ? size : x_size;
+  const R_xlen_t copy_size = std::min({Rf_xlength(x), length_, size});
 
   for (R_xlen_t i = 0; i < copy_size; ++i) {
-    SET_STRING_ELT(out, i, v_x[i]);
+    SET_STRING_ELT(out, i, v_x != nullptr ? v_x[i] : STRING_ELT(x, i));
   }
 
   // Ensure remaining names are initialized to `""`

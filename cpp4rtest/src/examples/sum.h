@@ -22,12 +22,9 @@
 */
 [[cpp4r::register]] double sum_dbl_sexp_for_(SEXP x_sxp) {
   double sum = 0.;
-  const cpp4r::doubles x(x_sxp, false);
-  R_xlen_t n = x.size();
-  for (R_xlen_t i = 0; i < n; ++i) {
-    sum += x[i];
-  }
-
+  cpp4r::doubles::for_each_region(x_sxp, [&](const double* x, R_xlen_t, R_xlen_t n) {
+    for (R_xlen_t i = 0; i < n; ++i) sum += x[i];
+  });
   return sum;
 }
 

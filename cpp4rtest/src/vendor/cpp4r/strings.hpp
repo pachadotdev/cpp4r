@@ -39,8 +39,8 @@ r_vector<r_string>::get_const_p(bool is_altrep, SEXP data) {
 }
 
 template <>
-inline void r_vector<r_string>::get_region(SEXP x, R_xlen_t i, R_xlen_t n,
-                                           typename r_vector::underlying_type* buf) {
+inline R_xlen_t r_vector<r_string>::get_region(SEXP x, R_xlen_t i, R_xlen_t n,
+                                               typename r_vector::underlying_type* buf) {
   (void)x;
   (void)i;
   (void)n;
@@ -85,8 +85,10 @@ inline void r_vector<r_string>::push_back(std::string_view value) {
 }
 #endif
 
-inline bool operator==(const r_vector<r_string>::proxy& lhs, r_string rhs) {
-  return static_cast<r_string>(lhs).operator==(static_cast<std::string>(rhs).c_str());
+inline bool operator==(const r_vector<r_string>::proxy& lhs, const r_string& rhs) {
+  const r_string value = lhs;
+  if (const char* utf8 = detail::utf8_char_or_null(rhs)) return value == utf8;
+  return value == static_cast<std::string>(rhs);
 }
 
 inline SEXP alloc_or_copy(const SEXP data) {
