@@ -56,6 +56,17 @@ using namespace cpp4r;
   return result;
 }
 
+[[cpp4r::register]] list list_of_move_trim_() {
+  writable::list_of<writable::strings> src(3);
+  src[0] = writable::strings_from_utf8({"first"});
+  src.names() = {"a", "b", "c"};
+  src.pop_back();
+  src.pop_back();
+  list_of<strings> dst(std::move(src));
+  src.push_back("new"_nm = 2L);
+  return writable::list({dst.data(), static_cast<SEXP>(src)});
+}
+
 /* roxygen
 @title Create Named List
 @description Test suite

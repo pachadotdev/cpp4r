@@ -1,6 +1,7 @@
 #pragma once
 
 #include <string>  // for string, basic_string
+#include <utility>
 
 #include "cpp4r/R.hpp"            // for R_xlen_t, SEXP, SEXPREC, LONG_VECTOR_SUPPORT
 #include "cpp4r/cpp_version.hpp"  // for CPP4R_HAS_CXX17
@@ -12,10 +13,23 @@
 
 namespace cpp4r {
 
+namespace writable {
+template <typename T>
+class list_of;
+}
+
 template <typename T>
 class list_of : public list {
+  static writable::list finish(writable::list& data) {
+    static_cast<void>(static_cast<SEXP>(data));
+    return std::move(data);
+  }
+
  public:
   list_of(const list& data) : list(data) {}
+
+  template <typename U>
+  list_of(writable::list_of<U>&& data) : list(finish(data)) {}
 
 #ifdef LONG_VECTOR_SUPPORT
   T operator[](const int pos) const { return operator[](static_cast<R_xlen_t>(pos)); }

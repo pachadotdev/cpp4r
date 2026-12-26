@@ -71,19 +71,46 @@ inline void r_vector<SEXP>::set_elt(SEXP x, R_xlen_t i,
 
 template <>
 inline r_vector<SEXP>::r_vector(std::initializer_list<named_arg> il)
-    : cpp4r::r_vector<SEXP>(safe[Rf_allocVector](VECSXP, il.size())),
-      capacity_(il.size()) {
-  unwind_protect([&] {
-    SEXP names = PROTECT(Rf_allocVector(STRSXP, capacity_));
-    Rf_setAttrib(data_, R_NamesSymbol, names);
+    : r_vector(unwind_protect([&] {
+        const R_xlen_t size = il.size();
+        SEXP data = PROTECT(Rf_allocVector(VECSXP, size));
+        SEXP names = PROTECT(Rf_allocVector(STRSXP, size));
+        R_xlen_t i = 0;
+        for (const auto& arg : il) {
+          SET_VECTOR_ELT(data, i, arg.value());
+          SET_STRING_ELT(names, i++, Rf_mkCharCE(arg.name(), CE_UTF8));
+        }
+        Rf_setAttrib(data, R_NamesSymbol, names);
+        UNPROTECT(2);
+        return data;
+      }), fresh_allocation_tag{}) {}
 
-    auto it = il.begin();
-    for (R_xlen_t i = 0; i < capacity_; ++i, ++it) {
-      set_elt(data_, i, it->value());
-      SET_STRING_ELT(names, i, Rf_mkCharCE(it->name(), CE_UTF8));
+template <>
+inline void r_vector<SEXP>::push_back(const named_arg& value) {
+  ensure_capacity();
+  unwind_protect([&] {
+    SEXP names = PROTECT(Rf_getAttrib(data_, R_NamesSymbol));
+    SEXP name = PROTECT(Rf_mkCharCE(value.name(), CE_UTF8));
+    const R_xlen_t size = Rf_xlength(names);
+
+    // Names may be shared even when the list is not.
+    if (size == capacity_ && !is_altrep_ && !ALTREP(names) &&
+        !MAYBE_SHARED(data_) && !MAYBE_SHARED(names) &&
+        Rf_getAttrib(data_, R_DimSymbol) == R_NilValue) {
+      SET_VECTOR_ELT(data_, length_, value.value());
+      SET_STRING_ELT(names, length_, name);
+    } else {
+      SEXP copy = PROTECT(names == R_NilValue ? Rf_allocVector(STRSXP, capacity_)
+                          : size == capacity_ ? Rf_shallow_duplicate(names)
+                                              : resize_names(names, capacity_));
+      SET_STRING_ELT(copy, length_, name);
+      Rf_setAttrib(data_, R_NamesSymbol, copy);
+      SET_VECTOR_ELT(data_, length_, value.value());
+      UNPROTECT(1);
     }
-    UNPROTECT(1);
+    UNPROTECT(2);
   });
+  ++length_;
 }
 
 template <>

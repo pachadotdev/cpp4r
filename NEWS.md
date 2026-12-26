@@ -1,5 +1,7 @@
 # cpp4r 1.4.0
 
+* Added `environment::get()` for interned symbols and R strings.
+* Reduced overhead for named list construction, typed-list moves, and numeric map conversion.
 * Reduced the overhead of protecting R objects and constructing data frames.
 * Added `writable::assign_utf8()` for writing a range of C++ strings in one batch.
 * New helper functions `row_sums()`, `col_sums()`, `sum_complex()`, and `strings_from_utf8()`.

@@ -39,3 +39,26 @@ local({
   child$child_var <- "from_child"
   expect_true(env_exists_(child, "child_var"))
 })
+
+local({
+  e <- new.env()
+  latin1 <- rawToChar(as.raw(c(0x63, 0x61, 0x66, 0xe9)))
+  Encoding(latin1) <- "latin1"
+  name <- enc2utf8(latin1)
+  assign(name, 42L, envir = e)
+  if (l10n_info()[["UTF-8"]]) {
+    expect_identical(env_get_int_(e, latin1), 42L)
+    expect_identical(env_get_int_(e, as.name(name)), 42L)
+  }
+
+  calls <- 0L
+  makeActiveBinding("active", function() {
+    calls <<- calls + 1L
+    calls
+  }, e)
+  expect_identical(env_get_int_(e, "active"), 1L)
+  expect_identical(env_get_int_(e, as.name("active")), 2L)
+  delayedAssign("promise", 17L, assign.env = e)
+  expect_identical(env_get_int_(e, "promise"), 17L)
+  expect_error(env_get_int_(e, c("a", "b")), "string of length 1")
+})

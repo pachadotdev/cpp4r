@@ -270,6 +270,10 @@ list_of_strings_ <- function() {
 	.Call(`_cpp4rtest_list_of_strings_`)
 }
 
+list_of_move_trim_ <- function() {
+	.Call(`_cpp4rtest_list_of_move_trim_`)
+}
+
 #' @title Create Named List
 #' @description Test suite
 #' @export

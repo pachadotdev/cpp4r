@@ -30,3 +30,5 @@ local({
   expect_equal(typeof(result), "list")
   expect_equal(names(result), c("a", "b"))
 })
+
+expect_identical(cpp4rtest:::list_of_move_trim_(), list(list(a = "first"), list(new = 2L)))

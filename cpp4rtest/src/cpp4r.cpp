@@ -21,10 +21,10 @@ extern "C" SEXP _cpp4rtest_data_frame_() {
   END_CPP4R
 }
 // env-helpers.h
-int env_get_int_(environment env, std::string name);
+int env_get_int_(environment env, SEXP name);
 extern "C" SEXP _cpp4rtest_env_get_int_(SEXP env, SEXP name) {
   BEGIN_CPP4R
-    return cpp4r::as_sexp(env_get_int_(cpp4r::as_cpp<cpp4r::decay_t<environment>>(env), cpp4r::as_cpp<cpp4r::decay_t<std::string>>(name)));
+    return cpp4r::as_sexp(env_get_int_(cpp4r::as_cpp<cpp4r::decay_t<environment>>(env), cpp4r::as_cpp<cpp4r::decay_t<SEXP>>(name)));
   END_CPP4R
 }
 // env-helpers.h
@@ -242,6 +242,13 @@ list_of<strings> list_of_strings_();
 extern "C" SEXP _cpp4rtest_list_of_strings_() {
   BEGIN_CPP4R
     return cpp4r::as_sexp(list_of_strings_());
+  END_CPP4R
+}
+// list-complex-helpers.h
+list list_of_move_trim_();
+extern "C" SEXP _cpp4rtest_list_of_move_trim_() {
+  BEGIN_CPP4R
+    return cpp4r::as_sexp(list_of_move_trim_());
   END_CPP4R
 }
 // list-complex-helpers.h
@@ -942,6 +949,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_cpp4rtest_list_of_doubles_", (DL_FUNC) &_cpp4rtest_list_of_doubles_, 0},
     {"_cpp4rtest_list_of_integers_", (DL_FUNC) &_cpp4rtest_list_of_integers_, 0},
     {"_cpp4rtest_list_of_strings_", (DL_FUNC) &_cpp4rtest_list_of_strings_, 0},
+    {"_cpp4rtest_list_of_move_trim_", (DL_FUNC) &_cpp4rtest_list_of_move_trim_, 0},
     {"_cpp4rtest_list_of_named_", (DL_FUNC) &_cpp4rtest_list_of_named_, 0},
     {"_cpp4rtest_make_complex_", (DL_FUNC) &_cpp4rtest_make_complex_, 2},
     {"_cpp4rtest_complex_real_", (DL_FUNC) &_cpp4rtest_complex_real_, 1},

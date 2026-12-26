@@ -13,8 +13,8 @@ using namespace cpp4r;
 @param name name of the variable to get
 @export
 */
-[[cpp4r::register]] int env_get_int_(environment env, std::string name) {
-  return as_cpp<int>(env[name.c_str()]);
+[[cpp4r::register]] int env_get_int_(environment env, SEXP name) {
+  return as_cpp<int>(env.get(name));
 }
 
 /* roxygen

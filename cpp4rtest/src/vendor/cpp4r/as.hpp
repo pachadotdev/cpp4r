@@ -423,30 +423,30 @@ inline SEXP as_sexp(const std::map<std::string, SEXP>& map) {
   return result;
 }
 
-// Specialization for std::map<double, int>
+namespace detail {
+
+template <typename Map>
+inline SEXP numeric_counts_to_list(const Map& map) {
+  return unwind_protect([&] {
+    const R_xlen_t size = map.size();
+    SEXP result = PROTECT(Rf_allocVector(VECSXP, size));
+    SEXP names = PROTECT(Rf_allocVector(REALSXP, size));
+    double* keys = REAL(names);
+    R_xlen_t i = 0;
+    for (const auto& entry : map) {
+      keys[i] = entry.first;
+      SET_VECTOR_ELT(result, i++, Rf_ScalarInteger(entry.second));
+    }
+    Rf_setAttrib(result, R_NamesSymbol, names);
+    UNPROTECT(2);
+    return result;
+  });
+}
+
+}  // namespace detail
+
 inline SEXP as_sexp(const std::map<double, int>& map) {
-  R_xlen_t size = map.size();
-  SEXP result = PROTECT(Rf_allocVector(VECSXP, size));
-  SEXP names = PROTECT(Rf_allocVector(REALSXP, size));
-
-#if CPP4R_HAS_CXX17
-  R_xlen_t i = 0;
-  for (auto& [key, val] : map) {
-    SET_VECTOR_ELT(result, i, Rf_ScalarInteger(val));
-    REAL(names)[i] = key;
-    ++i;
-  }
-#else
-  auto it = map.begin();
-  for (R_xlen_t i = 0; i < size; ++i, ++it) {
-    SET_VECTOR_ELT(result, i, Rf_ScalarInteger(it->second));
-    REAL(names)[i] = it->first;
-  }
-#endif
-
-  Rf_setAttrib(result, R_NamesSymbol, names);
-  UNPROTECT(2);
-  return result;
+  return detail::numeric_counts_to_list(map);
 }
 
 // Pacha: Specialization for std::unordered_map
@@ -475,30 +475,8 @@ inline SEXP as_sexp(const std::unordered_map<std::string, SEXP>& map) {
   return result;
 }
 
-// Specialization for std::unordered_map<double, int>
 inline SEXP as_sexp(const std::unordered_map<double, int>& map) {
-  R_xlen_t size = map.size();
-  SEXP result = PROTECT(Rf_allocVector(VECSXP, size));
-  SEXP names = PROTECT(Rf_allocVector(REALSXP, size));
-
-#if CPP4R_HAS_CXX17
-  R_xlen_t i = 0;
-  for (auto& [key, val] : map) {
-    SET_VECTOR_ELT(result, i, Rf_ScalarInteger(val));
-    REAL(names)[i] = key;
-    ++i;
-  }
-#else
-  auto it = map.begin();
-  for (R_xlen_t i = 0; i < size; ++i, ++it) {
-    SET_VECTOR_ELT(result, i, Rf_ScalarInteger(it->second));
-    REAL(names)[i] = it->first;
-  }
-#endif
-
-  Rf_setAttrib(result, R_NamesSymbol, names);
-  UNPROTECT(2);
-  return result;
+  return detail::numeric_counts_to_list(map);
 }
 
 }  // namespace cpp4r

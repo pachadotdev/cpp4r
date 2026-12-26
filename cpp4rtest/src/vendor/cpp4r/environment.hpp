@@ -52,6 +52,27 @@ class environment {
   static environment base_env() noexcept { return environment(R_BaseEnv); }
   static environment empty_env() noexcept { return environment(R_EmptyEnv); }
 
+  // Accept an interned symbol or an R string without a native-string round trip.
+  SEXP get(SEXP name) const {
+    const int type = TYPEOF(name);
+    if (type == SYMSXP) return safe[detail::r_env_get](env_, name);
+    bool valid = true;
+    SEXP value = unwind_protect([&] {
+      if (type != CHARSXP && (type != STRSXP || Rf_xlength(name) != 1)) {
+        valid = false;
+        return R_NilValue;
+      }
+      SEXP chars = PROTECT(type == CHARSXP ? name : STRING_ELT(name, 0));
+      void* vmax = vmaxget();
+      SEXP symbol = Rf_installChar(chars);
+      vmaxset(vmax);
+      UNPROTECT(1);
+      return detail::r_env_get(env_, symbol);
+    });
+    if (!valid) throw std::length_error("Expected a symbol or a string of length 1");
+    return value;
+  }
+
   proxy operator[](const SEXP name) const { return {env_, name}; }
   proxy operator[](const char* name) const { return operator[](safe[Rf_install](name)); }
   proxy operator[](const std::string& name) const { return operator[](name.c_str()); }
