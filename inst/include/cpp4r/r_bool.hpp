@@ -58,8 +58,9 @@ using enable_if_r_bool = enable_if_t<std::is_same<T, r_bool>::value, R>;
 
 template <typename T>
 enable_if_r_bool<T, SEXP> as_sexp(T from) {
-  sexp res = Rf_allocVector(LGLSXP, 1);
-  unwind_protect([&] { SET_LOGICAL_ELT(res.data(), 0, from); });
+  // A fresh vector (not Rf_ScalarLogical's shared constants) so callers may modify it.
+  SEXP res = safe[Rf_allocVector](LGLSXP, 1);
+  LOGICAL(res)[0] = static_cast<int>(from);
   return res;
 }
 

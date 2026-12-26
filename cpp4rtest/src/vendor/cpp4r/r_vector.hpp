@@ -84,7 +84,22 @@ typename std::enable_if<!has_reserve<C>::value>::type try_reserve(C&, size_t) {
 
 template <typename C>
 void append_elements(C& out, const r_vector<r_string>& x) {
-  for (const auto& value : x) out.emplace_back(static_cast<std::string>(value));
+  const SEXP data = x.data();
+  if (data == R_NilValue || ALTREP(data)) {
+    for (const auto& value : x) out.emplace_back(static_cast<std::string>(value));
+    return;
+  }
+  // Read CHARSXPs directly: no r_string protection and no unwind context for text that
+  // is already UTF-8.
+  const SEXP* values = STRING_PTR_RO(data);
+  const R_xlen_t n = x.size();
+  for (R_xlen_t i = 0; i < n; ++i) {
+    if (const char* utf8 = detail::utf8_char_or_null(values[i])) {
+      out.emplace_back(utf8, static_cast<size_t>(Rf_xlength(values[i])));
+    } else {
+      out.emplace_back(static_cast<std::string>(r_string(values[i])));
+    }
+  }
 }
 
 template <typename C>

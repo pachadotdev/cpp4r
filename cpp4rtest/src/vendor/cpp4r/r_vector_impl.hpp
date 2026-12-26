@@ -16,11 +16,7 @@ inline r_vector<T>::~r_vector() {
 // data_, data_p_, length_, protect_, is_altrep_
 template <typename T>
 inline r_vector<T>::r_vector(const SEXP data)
-    : data_(valid_type(data)),
-      data_p_(get_p(ALTREP(data), data)),
-      length_(Rf_xlength(data)),
-      protect_(detail::store::insert(data)),
-      is_altrep_(ALTREP(data)) {}
+    : r_vector(data, static_cast<bool>(ALTREP(valid_type(data)))) {}
 
 template <typename T>
 inline r_vector<T>::r_vector(const SEXP data, bool is_altrep)
@@ -77,6 +73,24 @@ inline r_vector<T>::r_vector(r_vector&& x) noexcept {
 template <typename T>
 inline r_vector<T>::r_vector(const writable::r_vector<T>& x)
     : r_vector(static_cast<SEXP>(x)) {}
+
+// A writable temporary hands over its SEXP and protection once it is truncated to its
+// length, so no second protection slot (or type re-validation) is needed.
+template <typename T>
+inline r_vector<T>::r_vector(writable::r_vector<T>&& x) {
+  data_ = static_cast<SEXP>(x);
+  data_p_ = x.data_p_;
+  length_ = x.length_;
+  protect_ = x.protect_;
+  is_altrep_ = x.is_altrep_;
+
+  x.data_ = R_NilValue;
+  x.data_p_ = nullptr;
+  x.length_ = 0;
+  x.protect_ = detail::store::no_token;
+  x.is_altrep_ = false;
+  x.capacity_ = 0;
+}
 
 // Same reasoning as `r_vector(const r_vector& x)` constructor
 template <typename T>
@@ -411,7 +425,10 @@ CPP4R_ALWAYS_INLINE typename r_vector<T>::const_iterator r_vector<T>::cend() con
 template <typename T>
 r_vector<T>::generic_const_iterator::generic_const_iterator(const r_vector* data,
                                                             R_xlen_t pos)
-    : data_(data), pos_(pos), buf_() {
+    : data_(data), pos_(pos) {
+  // `buf_` is deliberately not value-initialized: it is only read after `fill_buf()`
+  // writes it (`length_ > 0`), and zeroing it would cost BUF_CAP elements per iterator.
+  //
   // Only use the ALTREP region buffer when the specialization allows it and the
   // vector is larger than the tunable threshold. Small vectors are faster when
   // accessed per-element.

@@ -121,21 +121,7 @@ inline r_vector<r_string>::r_vector(SEXP&& data)
 
 template <>
 inline r_vector<r_string>::r_vector(std::initializer_list<r_string> il)
-    : cpp4r::r_vector<r_string>(safe[Rf_allocVector](STRSXP, il.size())),
-      capacity_(il.size()) {
-  unwind_protect([&] {
-    auto it = il.begin();
-    for (R_xlen_t i = 0; i < this->capacity_; ++i, ++it) {
-      typename r_vector<r_string>::underlying_type elt =
-          static_cast<typename r_vector<r_string>::underlying_type>(*it);
-      if (elt == NA_STRING) {
-        set_elt(this->data_, i, elt);
-      } else {
-        set_elt(this->data_, i, Rf_mkCharCE(Rf_translateCharUTF8(elt), CE_UTF8));
-      }
-    }
-  });
-}
+    : cpp4r::r_vector<r_string>(as_sexp(il)), capacity_(il.size()) {}
 
 typedef r_vector<r_string> strings;
 

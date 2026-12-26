@@ -1,6 +1,7 @@
 #pragma once
 
 #include <complex>
+#include <stdexcept>
 
 #include "cpp4r/R.hpp"
 #include "cpp4r/as.hpp"
@@ -17,69 +18,72 @@ inline bool complex_equal(Rcomplex x, Rcomplex y) noexcept {
 }
 }  // namespace detail
 
+// A complex value. Stored as a plain `Rcomplex`, so reading, copying and arithmetic never
+// allocate R objects; a scalar SEXP is only built when one is requested.
 class r_complex {
  public:
-  r_complex() : r_complex(0, 0) {}
+  r_complex() noexcept : value_{0., 0.} {}
 
-  r_complex(SEXP data) : data_(data) {
-    if (data_ == R_NilValue) {
-      data_ = PROTECT(Rf_allocVector(CPLXSXP, 0));
-      UNPROTECT(1);
-    }
+  // The first element of a complex vector, or NA for NULL and empty vectors.
+  r_complex(SEXP data) : value_(from_sexp(data)) {}
+
+  r_complex(double real, double imag) noexcept : value_{real, imag} {}
+
+  r_complex(const std::complex<double>& data) noexcept
+      : value_{data.real(), data.imag()} {}
+  r_complex(const Rcomplex& data) noexcept : value_(data) {}
+
+  // Copies carry only the value; each object builds its own SEXP on demand.
+  r_complex(const r_complex& rhs) noexcept : value_(rhs.value_) {}
+  r_complex& operator=(const r_complex& rhs) noexcept {
+    set(rhs.value_);
+    return *this;
   }
 
-  r_complex(double real, double imag) : r_complex(Rcomplex{real, imag}) {}
-
-  r_complex(const std::complex<double>& data) : r_complex(data.real(), data.imag()) {}
-  r_complex(const Rcomplex& data) : data_(safe[Rf_ScalarComplex](data)) {}
-
-  operator SEXP() const noexcept { return data_; }
-  operator sexp() const noexcept { return data_; }
-
-  operator std::complex<double>() const noexcept {
-    const Rcomplex value = *this;
-    return {value.r, value.i};
+  // The returned SEXP stays protected for the lifetime of this object.
+  operator SEXP() const {
+    if (scalar_.data() == R_NilValue) scalar_ = safe[Rf_ScalarComplex](value_);
+    return scalar_;
   }
+  operator sexp() const { return static_cast<SEXP>(*this); }
 
-  operator Rcomplex() const noexcept {
-    return Rf_xlength(data_) == 0 ? Rcomplex{NA_REAL, NA_REAL} : COMPLEX_ELT(data_, 0);
-  }
+  operator std::complex<double>() const noexcept { return {value_.r, value_.i}; }
 
-  double real() const noexcept { return static_cast<Rcomplex>(*this).r; }
+  operator Rcomplex() const noexcept { return value_; }
 
-  double imag() const noexcept { return static_cast<Rcomplex>(*this).i; }
+  double real() const noexcept { return value_.r; }
 
-  bool is_na() const noexcept { return detail::complex_is_na(*this); }
+  double imag() const noexcept { return value_.i; }
+
+  bool is_na() const noexcept { return detail::complex_is_na(value_); }
 
   bool operator==(const r_complex& rhs) const noexcept {
-    return detail::complex_equal(*this, rhs);
+    return detail::complex_equal(value_, rhs.value_);
   }
 
   bool operator!=(const r_complex& rhs) const noexcept { return !(*this == rhs); }
 
-  r_complex& operator+=(const r_complex& rhs) {
-    const Rcomplex a = *this, b = rhs;
-    *this = r_complex(a.r + b.r, a.i + b.i);
+  r_complex& operator+=(const r_complex& rhs) noexcept {
+    set(Rcomplex{value_.r + rhs.value_.r, value_.i + rhs.value_.i});
     return *this;
   }
 
-  r_complex& operator-=(const r_complex& rhs) {
-    const Rcomplex a = *this, b = rhs;
-    *this = r_complex(a.r - b.r, a.i - b.i);
+  r_complex& operator-=(const r_complex& rhs) noexcept {
+    set(Rcomplex{value_.r - rhs.value_.r, value_.i - rhs.value_.i});
     return *this;
   }
 
-  r_complex& operator*=(const r_complex& rhs) {
+  r_complex& operator*=(const r_complex& rhs) noexcept {
     std::complex<double> lhs = *this;
     lhs *= static_cast<std::complex<double>>(rhs);
-    *this = r_complex(lhs.real(), lhs.imag());
+    set(Rcomplex{lhs.real(), lhs.imag()});
     return *this;
   }
 
-  r_complex& operator/=(const r_complex& rhs) {
+  r_complex& operator/=(const r_complex& rhs) noexcept {
     std::complex<double> lhs = *this;
     lhs /= static_cast<std::complex<double>>(rhs);
-    *this = r_complex(lhs.real(), lhs.imag());
+    set(Rcomplex{lhs.real(), lhs.imag()});
     return *this;
   }
 
@@ -89,7 +93,24 @@ class r_complex {
   friend r_complex operator/(r_complex lhs, const r_complex& rhs) { return lhs /= rhs; }
 
  private:
-  sexp data_ = R_NilValue;
+  Rcomplex value_;
+  // Lazily built by `operator SEXP()`; R_NilValue until then.
+  mutable sexp scalar_;
+
+  void set(Rcomplex value) noexcept {
+    value_ = value;
+    if (scalar_.data() != R_NilValue) scalar_ = sexp();
+  }
+
+  static Rcomplex from_sexp(SEXP data) {
+    if (data == R_NilValue) return Rcomplex{NA_REAL, NA_REAL};
+    if (detail::r_typeof(data) != CPLXSXP) {
+      throw std::invalid_argument("Expected a complex vector.");
+    }
+    if (Rf_xlength(data) == 0) return Rcomplex{NA_REAL, NA_REAL};
+    // ALTREP element access can allocate, so it needs unwind protection.
+    return ALTREP(data) ? safe[COMPLEX_ELT](data, 0) : COMPLEX(data)[0];
+  }
 };
 
 inline SEXP as_sexp(const r_complex& from) {

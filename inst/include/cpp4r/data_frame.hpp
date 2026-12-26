@@ -47,20 +47,47 @@ class data_frame : public cpp4r::data_frame {
     return set_data_frame_attributes(std::move(x), calc_nrow(x));
   }
 
-  writable::list set_data_frame_attributes(writable::list&& x, R_xlen_t nrow) {
+  static void check_nrow(R_xlen_t nrow) {
     if (nrow < 0 || nrow > std::numeric_limits<int>::max()) {
       throw std::length_error("Data frame row count is out of range");
     }
-    unwind_protect([&] {
-      SEXP rows = PROTECT(Rf_allocVector(INTSXP, 2));
-      INTEGER(rows)[0] = NA_INTEGER;
-      INTEGER(rows)[1] = -static_cast<int>(nrow);
-      Rf_setAttrib(x.data(), R_RowNamesSymbol, rows);
-      SEXP klass = PROTECT(Rf_mkString("data.frame"));
-      Rf_setAttrib(x.data(), R_ClassSymbol, klass);
-      UNPROTECT(2);
-    });
+  }
+
+  // SAFETY: Call inside `unwind_protect()`.
+  static void set_attributes(SEXP x, R_xlen_t nrow) {
+    SEXP rows = PROTECT(Rf_allocVector(INTSXP, 2));
+    INTEGER(rows)[0] = NA_INTEGER;
+    INTEGER(rows)[1] = -static_cast<int>(nrow);
+    Rf_setAttrib(x, R_RowNamesSymbol, rows);
+    SEXP klass = PROTECT(Rf_mkString("data.frame"));
+    Rf_setAttrib(x, R_ClassSymbol, klass);
+    UNPROTECT(2);
+  }
+
+  writable::list set_data_frame_attributes(writable::list&& x, R_xlen_t nrow) {
+    check_nrow(nrow);
+    unwind_protect([&] { set_attributes(x.data(), nrow); });
     return std::move(x);
+  }
+
+  // Columns, names, row names and class in one unwind context.
+  static list from_named_args(std::initializer_list<named_arg> il) {
+    const R_xlen_t nrow = il.size() == 0 ? 0 : Rf_xlength(il.begin()->value());
+    check_nrow(nrow);
+    return list(unwind_protect([&] {
+      const R_xlen_t size = il.size();
+      SEXP data = PROTECT(Rf_allocVector(VECSXP, size));
+      SEXP names = PROTECT(Rf_allocVector(STRSXP, size));
+      R_xlen_t i = 0;
+      for (const auto& arg : il) {
+        SET_VECTOR_ELT(data, i, arg.value());
+        SET_STRING_ELT(names, i++, Rf_mkCharCE(arg.name(), CE_UTF8));
+      }
+      Rf_setAttrib(data, R_NamesSymbol, names);
+      set_attributes(data, nrow);
+      UNPROTECT(2);
+      return data;
+    }));
   }
 
  public:
@@ -72,7 +99,7 @@ class data_frame : public cpp4r::data_frame {
   data_frame(std::initializer_list<list> il)
       : cpp4r::data_frame(set_data_frame_attributes(writable::list(il))) {}
   data_frame(std::initializer_list<named_arg> il)
-      : cpp4r::data_frame(set_data_frame_attributes(writable::list(il))) {}
+      : cpp4r::data_frame(from_named_args(il)) {}
 
   using cpp4r::data_frame::ncol;
   using cpp4r::data_frame::nrow;

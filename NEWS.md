@@ -5,6 +5,15 @@
 * Reduced the overhead of protecting R objects and constructing data frames.
 * Added `writable::assign_utf8()` for writing a range of C++ strings in one batch.
 * New helper functions `row_sums()`, `col_sums()`, `sum_complex()`, and `strings_from_utf8()`.
+* `BEGIN_CPP4R` no longer zero-fills its 8 KB error buffer, removing about 150 ns from every
+  registered function call.
+* `r_complex` stores its value directly instead of allocating an R scalar, so element access,
+  iteration, and arithmetic on `complexes` no longer allocate.
+* Moving an `external_pointer` keeps its finalizer and no longer allocates a new R object (a
+  moved pointee was previously never deleted).
+* Faster string conversions for ASCII and UTF-8 text, attribute access for common attribute
+  names, and returning a `writable` vector as its read-only type. Attribute and named argument
+  values are no longer copied.
 
 # cpp4r 1.3.2
 

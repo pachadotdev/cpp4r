@@ -207,6 +207,12 @@ template <typename T>
 enable_if_char<T, T> as_cpp(SEXP from) {
   if (Rf_isString(from)) {
     if (Rf_xlength(from) == 1) {
+      // Non-ALTREP STRING_ELT cannot allocate, so already UTF-8 text needs no protection.
+      if (!ALTREP(from)) {
+        if (const char* utf8 = detail::utf8_char_or_null(STRING_ELT(from, 0))) {
+          return utf8[0];
+        }
+      }
       return unwind_protect([&] { return Rf_translateCharUTF8(STRING_ELT(from, 0))[0]; });
     }
   }
@@ -218,6 +224,11 @@ template <typename T>
 enable_if_c_string<T, T> as_cpp(SEXP from) {
   if (Rf_isString(from)) {
     if (Rf_xlength(from) == 1) {
+      if (!ALTREP(from)) {
+        if (const char* utf8 = detail::utf8_char_or_null(STRING_ELT(from, 0))) {
+          return utf8;
+        }
+      }
       // The returned pointer may use R's transient storage. It remains valid only
       // until that storage is reset by R or by a subsequent R API call.
       return unwind_protect([&] { return Rf_translateCharUTF8(STRING_ELT(from, 0)); });
@@ -229,6 +240,12 @@ enable_if_c_string<T, T> as_cpp(SEXP from) {
 
 template <typename T>
 enable_if_std_string<T, T> as_cpp(SEXP from) {
+  if (Rf_isString(from) && Rf_xlength(from) == 1 && !ALTREP(from)) {
+    const SEXP x = STRING_ELT(from, 0);
+    if (const char* utf8 = detail::utf8_char_or_null(x)) {
+      return std::string(utf8, static_cast<size_t>(Rf_xlength(x)));
+    }
+  }
   void* vmax = vmaxget();
   try {
     std::string result(as_cpp<const char*>(from));
@@ -263,7 +280,9 @@ inline SEXP as_sexp(const std::complex<double>& x) {
 
 template <typename T>
 enable_if_bool<T, SEXP> as_sexp(T from) {
-  return safe[Rf_ScalarLogical](from);
+  // Rf_ScalarLogical() returns R's shared TRUE/FALSE/NA constants: it cannot allocate
+  // or raise an error, so it needs no unwind protection.
+  return Rf_ScalarLogical(from);
 }
 
 template <typename T>
@@ -351,19 +370,18 @@ inline SEXP as_sexp(std::initializer_list<bool> from) {
 namespace detail {
 template <typename Container, typename AsCstring>
 SEXP as_sexp_strings(const Container& from, AsCstring&& c_str) {
-  R_xlen_t size = from.size();
+  const R_xlen_t size = from.size();
 
-  SEXP data = PROTECT(safe[Rf_allocVector](STRSXP, size));
-
-  unwind_protect([&] {
+  // One unwind context covers both the allocation and the element conversions.
+  return unwind_protect([&] {
+    SEXP data = PROTECT(Rf_allocVector(STRSXP, size));
     auto it = from.begin();
     for (R_xlen_t i = 0; i < size; ++i, ++it) {
       SET_STRING_ELT(data, i, Rf_mkCharCE(c_str(*it), CE_UTF8));
     }
+    UNPROTECT(1);
+    return data;
   });
-
-  UNPROTECT(1);
-  return data;
 }
 }  // namespace detail
 

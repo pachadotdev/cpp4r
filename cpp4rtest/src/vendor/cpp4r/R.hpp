@@ -114,6 +114,26 @@ inline bool r_env_has(SEXP env, SEXP sym) {
 #endif
 }
 
+// `CHAR(x)` when `Rf_translateCharUTF8(x)` would return it unchanged (NA, ASCII, or
+// UTF-8 marked), otherwise nullptr. Never allocates or raises an R error, so callers can
+// skip `unwind_protect()` and `vmaxget()`/`vmaxset()` on this path.
+inline const char* utf8_char_or_null(SEXP x) noexcept {
+  if (r_typeof(x) != CHARSXP) return nullptr;
+  if (x == NA_STRING) return CHAR(x);
+#if defined(R_VERSION) && R_VERSION >= R_Version(4, 5, 0)
+  if (Rf_charIsASCII(x)) return CHAR(x);
+#endif
+  return Rf_getCharCE(x) == CE_UTF8 ? CHAR(x) : nullptr;
+}
+
+// A CHARSXP with the text of `x` in UTF-8, reusing `x` when it already qualifies.
+//
+// SAFETY: May allocate or raise an R error, so call it inside `unwind_protect()`.
+inline SEXP utf8_charsxp(SEXP x) {
+  if (utf8_char_or_null(x) != nullptr) return x;
+  return Rf_mkCharCE(Rf_translateCharUTF8(x), CE_UTF8);
+}
+
 }  // namespace detail
 
 template <typename T>

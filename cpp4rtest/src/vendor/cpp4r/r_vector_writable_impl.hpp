@@ -132,8 +132,7 @@ inline r_vector<T>::r_vector(std::initializer_list<named_arg> il)
 template <typename T>
 inline void r_vector<T>::named_arg_assign_elt(R_xlen_t i, underlying_type elt,
                                               std::true_type) {
-  if (elt != NA_STRING) elt = Rf_mkCharCE(Rf_translateCharUTF8(elt), CE_UTF8);
-  set_elt(data_, i, elt);
+  set_elt(data_, i, detail::utf8_charsxp(elt));
 }
 
 template <typename T>
@@ -581,7 +580,7 @@ inline void r_vector<T>::proxy::assign_string(const U& rhs) {
   unwind_protect([&] {
     SEXP s = source;
     if (TYPEOF(s) == STRSXP && Rf_xlength(s) > 0) s = STRING_ELT(s, 0);
-    SEXP ch = PROTECT(Rf_mkCharCE(Rf_translateCharUTF8(s), CE_UTF8));
+    SEXP ch = PROTECT(detail::utf8_charsxp(s));
     set(ch);
     UNPROTECT(1);
   });
@@ -768,6 +767,10 @@ CPP4R_ALWAYS_INLINE void r_vector<T>::proxy::set(
 #if CPP4R_HAS_CXX20
   if (p_ != nullptr) [[likely]] {
     *p_ = x;
+    // An ALTREP proxy with a pointer targets the iterator's region buffer.
+    if (is_altrep_) [[unlikely]] {
+      set_elt(data_, index_, x);
+    }
   } else {
     // Handles ALTREP, VECSXP, and STRSXP cases
     set_elt(data_, index_, x);
@@ -775,6 +778,10 @@ CPP4R_ALWAYS_INLINE void r_vector<T>::proxy::set(
 #else
   if (CPP4R_LIKELY(p_ != nullptr)) {
     *p_ = x;
+    // An ALTREP proxy with a pointer targets the iterator's region buffer.
+    if (CPP4R_UNLIKELY(is_altrep_)) {
+      set_elt(data_, index_, x);
+    }
   } else {
     // Handles ALTREP, VECSXP, and STRSXP cases
     set_elt(data_, index_, x);
@@ -807,11 +814,15 @@ r_vector<T>::generic_iterator::operator++() {
 
 template <typename T>
 inline typename r_vector<T>::proxy r_vector<T>::generic_iterator::operator*() const {
-  if (use_buf(data_->is_altrep())) {
+  // The region buffer is only valid once `fill_buf()` has run (`length_ > 0`); small
+  // ALTREP vectors are never buffered and go through get_elt()/set_elt() instead.
+  if (length_ > 0) {
     return proxy(
         data_->data(), pos_,
         const_cast<typename r_vector::underlying_type*>(&buf_[pos_ - block_start_]),
         true);
+  } else if (data_->is_altrep()) {
+    return proxy(data_->data(), pos_, nullptr, true);
   } else {
     return proxy(data_->data(), pos_,
                  data_->data_p_ != nullptr ? &data_->data_p_[pos_] : nullptr, false);

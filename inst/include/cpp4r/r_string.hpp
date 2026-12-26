@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstring>
 #include <string>
 #include <type_traits>
 
@@ -35,6 +36,9 @@ class r_string {
   CPP4R_ALWAYS_INLINE operator sexp() const noexcept { return data_; }
 
   operator std::string() const {
+    if (const char* utf8 = detail::utf8_char_or_null(data_)) {
+      return std::string(utf8, static_cast<size_t>(Rf_xlength(data_)));
+    }
     // `Rf_xlength(CHARSXP)` returns the byte length of the original string,
     // not the (possibly different) UTF-8 length, so don't `reserve` based on
     // it -- `assign` performs a single allocation sized correctly. The
@@ -52,33 +56,23 @@ class r_string {
   }
   bool operator==(const SEXP rhs) const noexcept { return data_.data() == rhs; }
   bool operator==(const char* rhs) const {
-#if CPP4R_HAS_CXX17
-    void* vmax = vmaxget();
-    const bool result = (std::string_view(Rf_translateCharUTF8(data_)) == rhs);
-    vmaxset(vmax);
-    return result;
-#else
+    if (const char* utf8 = detail::utf8_char_or_null(data_)) {
+      return std::strcmp(utf8, rhs) == 0;
+    }
     return static_cast<std::string>(*this) == rhs;
-#endif
   }
   bool operator==(const std::string& rhs) const {
-#if CPP4R_HAS_CXX17
-    void* vmax = vmaxget();
-    const bool result = (std::string_view(Rf_translateCharUTF8(data_)) == rhs);
-    vmaxset(vmax);
-    return result;
-#else
+    if (const char* utf8 = detail::utf8_char_or_null(data_)) return rhs == utf8;
     return static_cast<std::string>(*this) == rhs;
-#endif
   }
 
 #if CPP4R_HAS_CXX17
   // C++17+: compare against a string_view without allocating a temporary std::string
   bool operator==(std::string_view rhs) const {
-    void* vmax = vmaxget();
-    const bool result = (std::string_view(Rf_translateCharUTF8(data_)) == rhs);
-    vmaxset(vmax);
-    return result;
+    if (const char* utf8 = detail::utf8_char_or_null(data_)) {
+      return std::string_view(utf8) == rhs;
+    }
+    return static_cast<std::string>(*this) == rhs;
   }
 #endif
 
@@ -89,20 +83,16 @@ class r_string {
 };
 
 inline SEXP as_sexp(std::initializer_list<r_string> il) {
-  R_xlen_t size = il.size();
-  sexp data;
-  unwind_protect([&] {
-    data = Rf_allocVector(STRSXP, size);
+  const R_xlen_t size = il.size();
+  return unwind_protect([&] {
+    SEXP data = PROTECT(Rf_allocVector(STRSXP, size));
     auto it = il.begin();
     for (R_xlen_t i = 0; i < size; ++i, ++it) {
-      if (*it == NA_STRING) {
-        SET_STRING_ELT(data, i, *it);
-      } else {
-        SET_STRING_ELT(data, i, Rf_mkCharCE(Rf_translateCharUTF8(*it), CE_UTF8));
-      }
+      SET_STRING_ELT(data, i, detail::utf8_charsxp(*it));
     }
+    UNPROTECT(1);
+    return data;
   });
-  return data;
 }
 
 template <typename T, typename R = void>
@@ -110,17 +100,13 @@ using enable_if_r_string = enable_if_t<std::is_same<T, cpp4r::r_string>::value, 
 
 template <typename T>
 enable_if_r_string<T, SEXP> as_sexp(T from) {
-  r_string str(from);
-  sexp res;
-  unwind_protect([&] {
-    res = Rf_allocVector(STRSXP, 1);
-    if (str == NA_STRING) {
-      SET_STRING_ELT(res, 0, str);
-    } else {
-      SET_STRING_ELT(res, 0, Rf_mkCharCE(Rf_translateCharUTF8(str), CE_UTF8));
-    }
+  const SEXP str = from;
+  return unwind_protect([&] {
+    SEXP res = PROTECT(Rf_allocVector(STRSXP, 1));
+    SET_STRING_ELT(res, 0, detail::utf8_charsxp(str));
+    UNPROTECT(1);
+    return res;
   });
-  return res;
 }
 
 template <>

@@ -82,6 +82,7 @@ class r_vector {
   r_vector(const r_vector& x);
   r_vector(r_vector<T>&& x) noexcept;
   r_vector(const writable::r_vector<T>& x);
+  r_vector(writable::r_vector<T>&& x);
 
   r_vector& operator=(const r_vector& rhs);
   r_vector& operator=(r_vector&& rhs);

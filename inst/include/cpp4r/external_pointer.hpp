@@ -3,6 +3,7 @@
 #include <cstddef>      // for nullptr_t, NULL
 #include <memory>       // for bad_weak_ptr
 #include <type_traits>  // for add_lvalue_reference
+#include <utility>      // for move
 
 #include "cpp4r/R.hpp"         // for SEXP, SEXPREC, R_NilValue
 #include "cpp4r/protect.hpp"   // for protect, safe, protect::function
@@ -48,6 +49,19 @@ class external_pointer {
     Deleter(ptr);
   }
 
+  // One unwind context for the allocation and the finalizer registration (which
+  // allocates a weak reference and so can also fail).
+  static SEXP make(T* p, bool use_deleter, bool finalize_on_exit) {
+    return unwind_protect([&] {
+      SEXP out = PROTECT(R_MakeExternalPtr((void*)p, R_NilValue, R_NilValue));
+      if (use_deleter) {
+        R_RegisterCFinalizerEx(out, r_deleter, finalize_on_exit ? TRUE : FALSE);
+      }
+      UNPROTECT(1);
+      return out;
+    });
+  }
+
  public:
   using pointer = T*;
 
@@ -57,21 +71,28 @@ class external_pointer {
   external_pointer(SEXP data) : data_(valid_type(data)) {}
 
   external_pointer(pointer p, bool use_deleter = true, bool finalize_on_exit = true)
-      : data_(safe[R_MakeExternalPtr]((void*)p, R_NilValue, R_NilValue)) {
-    if (use_deleter) {
-      R_RegisterCFinalizerEx(data_, r_deleter, static_cast<r_bool>(finalize_on_exit));
+      : data_(make(p, use_deleter, finalize_on_exit)) {}
+
+  // R's duplicate() returns external pointers unchanged, so copies share the handle.
+  external_pointer(const external_pointer& rhs) : data_(rhs.data_) {}
+
+  // Moves transfer the protected handle: no allocation, and the finalizer stays attached.
+  external_pointer(external_pointer&& rhs) noexcept : data_(std::move(rhs.data_)) {}
+
+  external_pointer& operator=(external_pointer&& rhs) noexcept {
+    if (this != &rhs) {
+      sexp old(std::move(data_));
+      data_ = std::move(rhs.data_);
+      // Like reset(): eagerly delete the previous pointee unless it is the same object.
+      if (old.data() != data_.data()) r_deleter(old);
     }
+    return *this;
   }
 
-  external_pointer(const external_pointer& rhs) {
-    data_ = safe[Rf_shallow_duplicate](rhs.data_);
+  external_pointer& operator=(std::nullptr_t) noexcept {
+    reset();
+    return *this;
   }
-
-  external_pointer(external_pointer&& rhs) { reset(rhs.release()); }
-
-  external_pointer& operator=(external_pointer&& rhs) noexcept { reset(rhs.release()); }
-
-  external_pointer& operator=(std::nullptr_t) noexcept { reset(); };
 
   operator SEXP() const noexcept { return data_; }
 

@@ -19,9 +19,12 @@ using namespace ::cpp4r;
 
 #define CPP4R_ERROR_BUFSIZE 8192
 
-#define BEGIN_CPP4R                   \
-  SEXP err = R_NilValue;              \
-  char buf[CPP4R_ERROR_BUFSIZE] = ""; \
+// Only the first byte is cleared: zero-filling the whole buffer would cost a
+// CPP4R_ERROR_BUFSIZE memset on every call. Error paths terminate it explicitly.
+#define BEGIN_CPP4R                \
+  SEXP err = R_NilValue;           \
+  char buf[CPP4R_ERROR_BUFSIZE];   \
+  buf[0] = '\0';                   \
   try {
 #define END_CPP4R                                               \
   }                                                             \
@@ -30,9 +33,11 @@ using namespace ::cpp4r;
   }                                                             \
   catch (std::exception & e) {                                  \
     strncpy(buf, e.what(), sizeof(buf) - 1);                    \
+    buf[sizeof(buf) - 1] = '\0';                                \
   }                                                             \
   catch (...) {                                                 \
     strncpy(buf, "C++ error (unknown cause)", sizeof(buf) - 1); \
+    buf[sizeof(buf) - 1] = '\0';                                \
   }                                                             \
   if (buf[0] != '\0') {                                         \
     Rf_errorcall(R_NilValue, "%s", buf);                        \

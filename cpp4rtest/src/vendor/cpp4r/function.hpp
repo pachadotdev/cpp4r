@@ -129,7 +129,8 @@ class package {
   package(std::string_view name) : data_(get_namespace(std::string(name).c_str())) {}
 #endif
   function operator[](const char* name) {
-    return safe[Rf_findFun](safe[Rf_install](name), data_);
+    const SEXP env = data_;
+    return unwind_protect([&] { return Rf_findFun(Rf_install(name), env); });
   }
   function operator[](const std::string& name) { return operator[](name.c_str()); }
 #if CPP4R_HAS_CXX17
@@ -144,8 +145,12 @@ class package {
     if (strcmp(name, "base") == 0) {
       return R_BaseEnv;
     }
-    sexp name_sexp = safe[Rf_mkString](name);
-    return safe[R_FindNamespace](name_sexp);
+    return unwind_protect([&] {
+      SEXP name_sexp = PROTECT(Rf_mkString(name));
+      SEXP ns = R_FindNamespace(name_sexp);
+      UNPROTECT(1);
+      return ns;
+    });
   }
 
   // Either base env or in namespace registry, so no protection needed
