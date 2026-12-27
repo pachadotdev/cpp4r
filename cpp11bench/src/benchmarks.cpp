@@ -62,15 +62,15 @@ writable::doubles slice_sums(const doubles_matrix<S>& x, int n) {
   writable::doubles out(n);
   int i = 0;
   for (auto slice : x) {
-    out[i] = 0.;
+    double sum = 0.;
     for (auto val : slice) {
       if (is_na(val)) {
-        out[i] = NA_REAL;
+        sum = NA_REAL;
         break;
       }
-      out[i] += val;
+      sum += val;
     }
-    ++i;
+    out[i++] = sum;
   }
   return out;
 }
@@ -112,17 +112,21 @@ writable::doubles slice_sums(const doubles_matrix<S>& x, int n) {
 }
 
 namespace {
+struct rng_scope {
+  rng_scope() { GetRNGstate(); }
+  ~rng_scope() { PutRNGstate(); }
+};
+
 std::string random_string() {
   std::string out(10, '\0');
-  GetRNGstate();
   for (auto& c : out) c = 'a' + static_cast<int>(26 * unif_rand());
-  PutRNGstate();
   return out;
 }
 }  // namespace
 
 [[cpp11::register]] writable::strings grow_strings_(R_xlen_t n, int seed) {
   package("base")["set.seed"](seed);
+  rng_scope scope;
   writable::strings out;
   for (R_xlen_t i = 0; i < n; ++i) out.push_back(random_string());
   return out;
@@ -130,6 +134,7 @@ std::string random_string() {
 
 [[cpp11::register]] writable::strings assign_(R_xlen_t n, int seed) {
   package("base")["set.seed"](seed);
+  rng_scope scope;
   writable::strings out(n);
   for (R_xlen_t i = 0; i < n; ++i) out[i] = random_string();
   return out;

@@ -12,9 +12,44 @@ benchmark_cases <- data.frame(
              "ordered_map_to_list_", "unordered_map_to_list_", "findInterval2",
              "find_name_pos_", "protect_one_"),
   step = rep(c(1L, 2500L, 1L), c(9L, 3L, 10L)),
-  max_size = c(rep(120e6, 9), rep(75e6, 4), 120e6, 2e6, 2e6,
-               4e6, 1e6, 1e6, 50e6, 50e6, 50e6)
+  size_basis = c("double_input", "double_input", "integer_input", "integer_input",
+                 "dense_double_equivalent", "dense_integer_equivalent", "double_input",
+                 "double_output", "double_output", rep("matrix_input", 3L), "logical_input",
+                 "raw_input", "string_output", "string_output", "pairlist_nodes",
+                 "map_output", "map_output", "double_input", "named_double_input",
+                 "double_input")
 )
+
+benchmark_sizes <- function(case, target_bytes) {
+  basis <- switch(case$size_basis,
+    double_input =,
+    double_output =,
+    matrix_input =,
+    dense_double_equivalent = numeric,
+    integer_input =,
+    dense_integer_equivalent = integer,
+    logical_input = logical,
+    raw_input = raw,
+    string_output = function(n) sprintf("a%09d", seq_len(n)),
+    pairlist_nodes = function(n) as.pairlist(vector("list", n)),
+    # The map result contains a list of integer scalars and a double key per entry.
+    map_output = function(n) list(as.list(seq_len(n)), numeric(n)),
+    named_double_input = function(n) setNames(numeric(n), rep("key", n))
+  )
+  samples <- c(128L, 256L)
+  bytes <- vapply(samples, function(n) as.numeric(object.size(basis(n))), 0)
+  per_element <- diff(bytes) / diff(samples)
+  overhead <- bytes[1L] - per_element * samples[1L]
+  if (case$size_basis == "matrix_input") {
+    overhead <- overhead + as.numeric(object.size(matrix(0))) - as.numeric(object.size(0))
+  }
+  size <- pmax(1, round((target_bytes - overhead) / (per_element * case$step))) * case$step
+  if (any(!is.finite(size) | size > .Machine$integer.max)) {
+    stop("Benchmark size exceeds the supported integer range")
+  }
+  data.frame(target_bytes = target_bytes, input_size = as.integer(size),
+             estimated_object_bytes = overhead + per_element * size)
+}
 
 make_benchmark <- function(name, n, f) {
   set.seed(123)
@@ -34,7 +69,7 @@ make_benchmark <- function(name, n, f) {
     matrix_add = { x <- matrix(runif(n), nrow = 2500L); function() f(x, x) },
     logical_negate = { x <- sample(c(FALSE, TRUE, NA), n, replace = TRUE); function() f(x) },
     raw_xor = {
-      x <- as.raw(sample.int(256L, n, replace = TRUE) - 1L)
+      x <- rep(as.raw(0:255), length.out = n)
       mask <- as.raw(255L)
       function() f(x, mask)
     },
@@ -54,53 +89,96 @@ make_benchmark <- function(name, n, f) {
       names(x)[n] <- "target"
       function() f(x, "target")
     },
-    protect_object = { x <- 1; function() f(x, n) },
+    protect_object = { x <- numeric(n); function() f(x, 1000000L) },
     stop("Unknown benchmark: ", name)
   )
 }
 
-measure_call <- function(call) {
-  start <- proc.time()[["elapsed"]]
-  call()
-  proc.time()[["elapsed"]] - start
+reference_kernel <- function(name) {
+  switch(name,
+    sum_double_index =, sum_double_iterator =,
+    sum_integer_index =, sum_integer_iterator =,
+    sum_double_altrep =, sum_integer_altrep = function(x) sum(as.double(x)),
+    add_double = function(x, num) x + num,
+    grow_double =, grow_double_preallocated = function(n) as.double(seq_len(n) - 1L),
+    matrix_columns = function(x) colSums(x),
+    matrix_rows = function(x) rowSums(x),
+    matrix_add = function(x, y) x + y,
+    logical_negate = function(x) !x,
+    raw_xor = function(x, mask) as.raw(bitwXor(as.integer(x), as.integer(mask))),
+    strings_grow =, strings_assign = function(n, seed) {
+      set.seed(seed)
+      vapply(seq_len(n), function(i) {
+        paste0(letters[floor(26 * runif(10)) + 1L], collapse = "")
+      }, "")
+    },
+    pairlist_to_list = function(x) as.list(x),
+    ordered_map_to_list =, unordered_map_to_list = function(x) {
+      keys <- sort(unique(x))
+      counts <- tabulate(match(x, keys), length(keys))
+      setNames(as.list(counts), as.character(keys))
+    },
+    find_interval = function(x, breaks) findInterval(x, breaks),
+    find_name = function(x, name) match(name, names(x), nomatch = -1L),
+    protect_object = function(x, n) invisible(NULL),
+    stop("No reference for benchmark: ", name)
+  )
 }
 
-calibrate <- function(case, f, targets) {
-  step <- case$step
-  limit <- floor(case$max_size / step) * step
-  sizes <- times <- numeric()
-  probe <- function(n) {
-    call <- make_benchmark(case$benchmark, n, f)
-    median(replicate(3L, {
-      gc()
-      measure_call(call)
-    }))
+validate_benchmark <- function(build, case) {
+  ns <- loadNamespace(build$package, lib.loc = build$library)
+  f <- getExportedValue(ns, case$symbol)
+  n <- if (case$step > 1L) 2L * case$step else 32L
+  actual_call <- make_benchmark(case$benchmark, n, f)
+  actual <- actual_call()
+  actual_seed <- if (startsWith(case$benchmark, "strings_")) .Random.seed else NULL
+  # Calling twice also catches kernels that mutate their input.
+  repeated <- actual_call()
+  expected <- make_benchmark(case$benchmark, n, reference_kernel(case$benchmark))()
+  expected_seed <- if (startsWith(case$benchmark, "strings_")) .Random.seed else NULL
+  if (case$benchmark == "unordered_map_to_list") {
+    actual <- actual[order(names(actual))]
+    repeated <- repeated[order(names(repeated))]
+    expected <- expected[order(names(expected))]
   }
-  size <- min(limit, ceiling(10000 / step) * step)
-  lapply(targets, function(target) {
-    for (i in seq_len(10L)) {
-      if (!size %in% sizes) {
-        sizes <<- c(sizes, size)
-        times <<- c(times, probe(size))
-      }
-      best <- which.min(abs(times - target))
-      elapsed <- times[[best]]
-      if (abs(elapsed - target) <= 0.15 * target) break
-      factor <- min(8, max(0.25, target / max(elapsed, 0.001)))
-      size <- max(step, min(limit, round(sizes[[best]] * factor / step) * step))
-      if (size %in% sizes) break
+  for (result in list(actual, repeated)) {
+    difference <- all.equal(result, expected, tolerance = 1e-12, check.attributes = TRUE)
+    if (!isTRUE(difference)) {
+      stop(case$benchmark, " (", build$package, "): ", paste(difference, collapse = "; "))
     }
-    list(input_size = as.integer(sizes[[best]]), calibration_seconds = times[[best]])
-  })
+  }
+  if (!identical(actual_seed, expected_seed)) {
+    stop(case$benchmark, " (", build$package, "): RNG state differs from reference")
+  }
+  if (startsWith(case$benchmark, "strings_")) {
+    for (size in c(0L, 1L, 33L)) {
+      result <- f(size, 123L)
+      seed <- .Random.seed
+      reference <- reference_kernel(case$benchmark)(size, 123L)
+      if (!identical(result, reference) || !identical(seed, .Random.seed)) {
+        stop(case$benchmark, " (", build$package, "): mismatch at n = ", size)
+      }
+    }
+  }
+  TRUE
+}
+
+measure_call <- function(call) {
+  start <- as.numeric(Sys.time())
+  call()
+  as.numeric(Sys.time()) - start
 }
 
 regression_worker <- function(build, case, phase, sizes, runs, profile = NULL) {
+  if (phase == "validate") {
+    return(vapply(seq_len(nrow(case)), function(i) validate_benchmark(build, case[i, ]),
+                  logical(1)))
+  }
   ns <- loadNamespace(build$package, lib.loc = build$library)
   f <- getExportedValue(ns, case$symbol)
   warm <- make_benchmark(case$benchmark, max(32L, case$step), f)
   warm()
   rm(warm)
-  if (phase == "calibration") return(calibrate(case, f, sizes))
   if (phase == "memory") {
     source("scripts/regression-memory.R", local = TRUE)
     profile <- get(profile)
@@ -160,16 +238,28 @@ read_count <- function(name, default) {
   as.integer(value)
 }
 
+read_target_mb <- function() {
+  values <- strsplit(Sys.getenv("CPP4R_REGRESSION_TARGET_MB", "500"), ",",
+                     fixed = TRUE)[[1L]]
+  sizes <- suppressWarnings(as.numeric(values))
+  if (!length(sizes) || any(!is.finite(sizes) | sizes <= 0) || anyDuplicated(sizes)) {
+    stop("CPP4R_REGRESSION_TARGET_MB must contain distinct positive numbers")
+  }
+  sizes
+}
+
 main <- function() {
-  runs <- read_count("CPP4R_REGRESSION_REPEATS", "100")
+  runs <- read_count("CPP4R_REGRESSION_REPEATS", "10000")
   memory_runs <- read_count("CPP4R_REGRESSION_MEMORY_RUNS", "1")
   cases <- benchmark_cases
-  if (nzchar(Sys.getenv("CPP4R_REGRESSION_MAX_SIZE"))) {
-    max_size <- read_count("CPP4R_REGRESSION_MAX_SIZE", "")
-    if (max_size < max(cases$step)) stop("CPP4R_REGRESSION_MAX_SIZE must be at least 2500")
-    cases$max_size <- max_size
-  }
-  targets <- (1:5) / 10
+  target_mb <- read_target_mb()
+  target_bytes <- target_mb * 1e6
+  sources <- c("scripts/regression.R", "scripts/regression-memory.R",
+               "cpp4rbench/src/benchmarks.cpp", "cpp4rbench/src/cpp4r.cpp",
+               "cpp11bench/src/benchmarks.cpp", "cpp11bench/src/cpp11.cpp",
+               "Rcppbench/src/benchmarks.cpp", "Rcppbench/src/RcppExports.cpp",
+               list.files("inst/include", full.names = TRUE, recursive = TRUE))
+  source_checksums <- tools::md5sum(sources)
   work <- tempfile("cpp4r-regression-")
   dir.create(work)
   on.exit(unlink(work, recursive = TRUE))
@@ -190,24 +280,29 @@ main <- function() {
     Rcpp = build_bench(libs[["Rcpp"]], "Rcpp", "Rcppbench")
   )
 
+  message("Checking every benchmark against a reference before measuring")
+  for (build in builds) run_worker(build, cases, "validate", integer())
+
   records <- list()
+  set.seed(2026)
   for (j in seq_len(nrow(cases))) {
     case <- cases[j, ]
-    calibrated <- run_worker(builds$cpp4r_current, case, "calibration", targets)
-    sizes <- vapply(calibrated, `[[`, 0L, "input_size")
-    pilots <- vapply(calibrated, `[[`, 0, "calibration_seconds")
+    tiers <- benchmark_sizes(case, target_bytes)
+    sizes <- tiers$input_size
     message(case$benchmark, ": sizes ", paste(sizes, collapse = ", "),
-            " (current pilot seconds: ", paste(pilots, collapse = ", "), ")")
-    for (variant in names(builds)) {
+            " (", paste(target_mb, collapse = ", "), " MB)")
+    order <- sample(names(builds))
+    for (variant in order) {
       build <- builds[[variant]]
       times <- run_worker(build, case, "timing", sizes, runs)
       alloc <- run_worker(build, case, "memory", sizes, memory_runs, "profile_allocations")
       rss <- run_worker(build, case, "memory", sizes, memory_runs, "profile_rss")
-      for (i in seq_along(targets)) {
+      for (i in seq_len(nrow(tiers))) {
         memory <- cbind(alloc[[i]], rss[[i]])
         records[[length(records) + 1L]] <- data.frame(
           benchmark = case$benchmark, variant = variant, version = build$version,
-          target_seconds = targets[i], input_size = sizes[i], calibration_seconds = pilots[i],
+          variant_order = match(variant, order),
+          size_basis = case$size_basis, as.list(tiers[i, ]),
           measurement = rep(c("timing", "memory"), c(runs, memory_runs)),
           repetition = c(seq_len(runs), seq_len(memory_runs)),
           seconds = c(times[[i]], rep(NA_real_, memory_runs)),
@@ -217,8 +312,20 @@ main <- function() {
       }
     }
   }
-  output <- tempfile("benchmark-", tmpdir = "regression", fileext = ".csv")
-  write.csv(do.call(rbind, records), output, row.names = FALSE)
+  output <- commandArgs(trailingOnly = TRUE)[1L]
+  result <- do.call(rbind, records)
+  config <- function(key) {
+    system2(file.path(R.home("bin"), "R"), c("CMD", "config", key), stdout = TRUE)
+  }
+  attr(result, "metadata") <- list(
+    timestamp = format(Sys.time(), tz = "UTC", usetz = TRUE),
+    R = R.version.string, platform = R.version$platform, system = Sys.info(),
+    compiler = setNames(lapply(c("CXX", "CXXFLAGS", "CXX20", "CXX20FLAGS"), config),
+                        c("CXX", "CXXFLAGS", "CXX20", "CXX20FLAGS")),
+    sources = source_checksums,
+    order_seed = 2026L
+  )
+  saveRDS(result, output, compress = "xz")
   message("Wrote ", output)
 }
 

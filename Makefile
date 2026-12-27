@@ -16,9 +16,15 @@ check:
 	@Rscript -e 'tinydev::pkg_register("./cpp4rtest");'
 	@Rscript -e 'tinydev::pkg_check("./cpp4rtest");'
 
-.PHONY: regression
+.PHONY: regression regression-run
+regression-eureka2:
+	@sbatch --chdir="$(CURDIR)" "$(CURDIR)/scripts/eureka2-benchmark.sh"
+
 regression:
-	@Rscript --vanilla scripts/regression.R
+	@set -e; \
+	output=$$(Rscript --vanilla -e 'cat(tempfile("benchmark-", tmpdir="regression", fileext=".rds"))'); \
+	Rscript --vanilla scripts/regression.R "$$output"; \
+	Rscript --vanilla scripts/regression-inference.R "$$output"
 
 site:
 	@Rscript -e 'tinydev::pkg_document(".");'

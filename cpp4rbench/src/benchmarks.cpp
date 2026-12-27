@@ -103,15 +103,21 @@ writable::doubles slice_sums(const doubles_matrix<S>& x, int n) {
   return out;
 }
 
+namespace {
+struct rng_scope {
+  rng_scope() { GetRNGstate(); }
+  ~rng_scope() { PutRNGstate(); }
+};
+}  // namespace
+
 template <bool Grow>
 strings make_strings(R_xlen_t n, int seed) {
   package("base")["set.seed"](seed);
+  rng_scope scope;
   writable::strings out(Grow ? 0 : n);
   for (R_xlen_t i = 0; i < n; ++i) {
     std::string value(10, '\0');
-    GetRNGstate();
     for (auto& c : value) c = 'a' + static_cast<int>(26 * unif_rand());
-    PutRNGstate();
     if (Grow) {
       out.push_back(value);
     } else {

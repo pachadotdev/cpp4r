@@ -4,6 +4,7 @@
 #include <cstring>
 #include <map>
 #include <unordered_map>
+#include <vector>
 
 using namespace Rcpp;
 
@@ -77,7 +78,9 @@ void slice_sum(const Slice& slice, double& sum) {
 // [[Rcpp::export(rng = false)]]
 NumericVector grow_(R_xlen_t n) {
   if (n < 0) return NumericVector(0);
-  return grow_vector<NumericVector>(n, [](R_xlen_t i) { return double(i); });
+  std::vector<double> out;
+  for (R_xlen_t i = 0; i < n; ++i) out.push_back(i);
+  return wrap(out);
 }
 
 // [[Rcpp::export(rng = false)]]
@@ -159,11 +162,9 @@ RawVector raw_xor_(RawVector x, RawVector mask) {
 }
 
 namespace {
-std::string random_string() {
+std::string draw_random_string() {
   std::string out(10, '\0');
-  GetRNGstate();
   for (auto& c : out) c = 'a' + static_cast<int>(26 * unif_rand());
-  PutRNGstate();
   return out;
 }
 }  // namespace
@@ -173,7 +174,10 @@ CharacterVector grow_strings_(R_xlen_t n, int seed) {
   Function set_seed = Environment::base_env()["set.seed"];
   set_seed(seed);
   if (n < 0) stop("length must be nonnegative");
-  return grow_vector<CharacterVector>(n, [](R_xlen_t) { return random_string(); });
+  RNGScope scope;
+  std::vector<std::string> out;
+  for (R_xlen_t i = 0; i < n; ++i) out.push_back(draw_random_string());
+  return wrap(out);
 }
 
 // [[Rcpp::export(rng = false)]]
@@ -181,8 +185,9 @@ CharacterVector assign_(R_xlen_t n, int seed) {
   Function set_seed = Environment::base_env()["set.seed"];
   set_seed(seed);
   if (n < 0) stop("length must be nonnegative");
+  RNGScope scope;
   CharacterVector out(n);
-  for (R_xlen_t i = 0; i < n; ++i) out[i] = random_string();
+  for (R_xlen_t i = 0; i < n; ++i) out[i] = draw_random_string();
   return out;
 }
 
