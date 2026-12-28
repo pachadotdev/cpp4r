@@ -21,6 +21,9 @@ regression-eureka2:
 	@sbatch --chdir="$(CURDIR)" "$(CURDIR)/scripts/eureka2-benchmark.sh"
 
 regression:
+	Rscript -e 'cpp4r::register("./cpp4rbench")'
+	Rscript -e 'cpp11::cpp_register("./cpp11bench")'
+	Rscript -e 'Rcpp::compileAttributes("./Rcppbench")'
 	@set -e; \
 	output=$$(Rscript --vanilla -e 'cat(tempfile("benchmark-", tmpdir="regression", fileext=".rds"))'); \
 	Rscript --vanilla scripts/regression.R "$$output"; \

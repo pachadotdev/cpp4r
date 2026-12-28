@@ -7,17 +7,28 @@ installs the checkout and the CRAN release of cpp4r into separate temporary libr
 that library. `cpp4rbench` has no vendored headers and does not compile or
 modify `cpp4rtest`. The other kernels come from `cpp11bench` and `Rcppbench`.
 
-Each workload runs at a fixed object-size tier of **1 MB** by default
-(1 MB = 1,000,000 bytes). All four implementations use the same `input_size`
-(element count) and input values at each tier. `target_bytes` is the tier;
-`estimated_object_bytes` is the footprint after rounding to a valid size, including
-full matrix columns.
+Each workload is calibrated on the checkout to aim for **one second per call**.
+The runner starts with one million elements, times a warm call, estimates the
+size needed for the time goal, and rounds to two significant digits (for example,
+1,734,567 becomes 1,700,000). It makes at most five pilot measurements.
+Matrices use complete columns. The selected size then stays fixed for every
+round and all four implementations; comparator times need not match the goal.
+Progress reports pilot times, the fixed element count, estimated object size,
+and each variant's elapsed time in each round.
+
+Estimated object size is capped at **256 MB** by default to avoid enormous
+inputs for fast kernels. The runner explicitly reports if calibration cannot
+reach the goal. This cap is not a peak-memory limit: four workers hold inputs,
+and outputs, temporaries and native allocations need additional memory.
+`input_size` records the selected count. `estimated_object_bytes` records the
+estimated footprint; `target_bytes` retains the same value for report compatibility.
 
 The `size_basis` column says what is sized: the main input for most workloads,
 the expected output for vector/string builders and map conversions, the
 pairlist nodes for pairlist conversion, and the dense equivalent for compact
-ALTREP inputs. The protection benchmark performs one million protect/release
-operations on a vector of the selected size. Object sizes are estimates,
+ALTREP inputs. For protection, `input_size` counts protect/release operations
+on a one-element vector, so increasing it actually increases the work.
+Object sizes are estimates,
 not limits on actual peak process memory.
 
 Before timing, every variant is checked against an independent R reference on
@@ -35,22 +46,21 @@ accumulator. These are end-to-end comparisons of the chosen implementations, not
 proof that a library is universally faster or that its API operations cost the same.
 
 Each run writes one new `regression/benchmark-*.rds`. Filter `measurement`
-to `timing` for 25 matched rounds per workload and size tier by default.
-Each round times one batch from each implementation in sequence, never
+to `timing` for five matched rounds per workload by default.
+Each round times one complete call from each implementation in sequence, never
 concurrently. The runner keeps the four builds in separate R workers and
 warms them up at the selected size before measuring. In every complete
 four-round block, each variant takes each `variant_order` position once
 and follows each other variant once within a round. The randomized schedule
 is reproducible; `repetition` identifies matched rounds.
 
-Each batch repeats complete calls for about one second, stopping
-after one call if it already exceeds the target. `batch_seconds` and `batch_calls`
-record the actual elapsed time and call count. `seconds` is their ratio
-(elapsed seconds per call), so implementations that finish more calls are
-still comparable. Input setup is outside the timer, except for the
-fresh compact sequences used in the ALTREP cases. Filter to `memory` for one
-trial per workload, size tier, and implementation by default. Timing, R allocation,
-and RSS use separate workers; each timing worker holds its own input.
+`seconds` is the actual elapsed time of one call; there are no repeated-call
+batches or divisions by a call count. Older results used a time goal per batch,
+not per call, and their CSV per-call times could be much smaller than that goal.
+Input setup is outside the timer, except for the fresh compact sequences used
+in the ALTREP cases. Filter to `memory` for one trial per workload, size tier,
+and implementation by default. Timing, R allocation, and RSS use separate workers;
+each timing worker holds its own input.
 The RDS metadata records R, platform, compiler configuration and flag
 overrides, timing design and target, source checksums and the order seed.
 
@@ -91,29 +101,11 @@ requires Linux with access to `/proc/self/status` and permission to reset
 `/proc/self/clear_refs`; allocation profiling requires R memory profiling
 support. Unavailable counters are `NA`.
 
-Set `CPP4R_REGRESSION_REPEATS=1` for a smoke test with no statistical power
-(the default of 25 rounds takes about 37 minutes of timing per size tier,
-plus builds, warm-up, and memory profiling).
-`CPP4R_REGRESSION_TARGET_SECONDS` sets the elapsed-time target per batch
-(default `1`); a shorter target is useful for smoke tests.
-`CPP4R_REGRESSION_ORDER_SEED` changes the randomized schedule (default `2026`).
-`CPP4R_REGRESSION_MIN_SLOWDOWN_PCT` changes the practical margin (default `5`).
-To reapply a different margin without collecting new timings, run
-`Rscript scripts/regression-inference.R input.rds output-prefix` with the new
-setting.
-`CPP4R_REGRESSION_MEMORY_RUNS` sets the number of memory trials.
-`CPP4R_REGRESSION_CRAN` overrides the CRAN mirror.
-`CPP4R_REGRESSION_TARGET_MB` overrides the comma-separated size tiers; for
-example, `CPP4R_REGRESSION_TARGET_MB=0.01` is useful for a smoke test, not
-performance conclusions. Small matrix tiers round up to one complete column.
-
-## Bindings
-
-If you change the C++ function signatures in the benchmark packages, regenerate
-their checked-in bindings from the root:
-
-```sh
-Rscript -e 'cpp4r::register("cpp4rbench")'
-Rscript -e 'cpp11::cpp_register("cpp11bench")'
-Rscript -e 'Rcpp::compileAttributes("Rcppbench")'
-```
+Settings:
+* `CPP4R_REGRESSION_REPEATS` to run a benchmark with statistical power (default 100)
+* `CPP4R_REGRESSION_TARGET_SECONDS` sets the checkout's calibration goal per call (default 0.1)
+* `CPP4R_REGRESSION_ORDER_SEED` changes the randomized schedule (default 2026).
+* `CPP4R_REGRESSION_MIN_SLOWDOWN_PCT` changes the practical margin (default 5).
+* `CPP4R_REGRESSION_MEMORY_RUNS` sets the number of memory trials (default 1).
+* `CPP4R_REGRESSION_CRAN` overrides the CRAN mirror (default https://cloud.r-project.org).
+* `CPP4R_REGRESSION_MAX_MB` caps estimated object size (default 4000).

@@ -56,6 +56,7 @@ main <- function() {
   prefix <- if (length(args) == 2L) args[2L] else sub("\\.[Rr][Dd][Ss]$", "", input)
   min_slowdown_pct <- read_min_slowdown_pct()
   d <- readRDS(input)
+  single_call <- identical(attr(d, "metadata")$timing_unit, "single_call")
   paired <- identical(attr(d, "metadata")$timing_design, "interleaved")
   setDT(d)
   timing <- d[measurement == "timing" & is.finite(seconds)]
@@ -85,7 +86,15 @@ main <- function() {
   on.exit(dev.off(), add = TRUE)
   for (case in unique(timing$benchmark)) {
     plot_data <- timing[benchmark == case]
-    plot_data[, size_label := paste0(target_bytes / 1e6, " MB (n=", input_size, ")")]
+    if (single_call) {
+      plot_data[, size_label := paste0("n=", input_size,
+        ifelse(size_basis == "protection_operations", " operations", " elements"),
+        "; estimated object ", ifelse(estimated_object_bytes < 1e6,
+          paste0(estimated_object_bytes, " bytes"),
+          paste0(round(estimated_object_bytes / 1e6, 2), " MB")))]
+    } else {
+      plot_data[, size_label := paste0(target_bytes / 1e6, " MB (n=", input_size, ")")]
+    }
     plot_data[, size_label := factor(size_label, levels = unique(size_label[order(target_bytes)]))]
     print(ggplot(plot_data, aes(x = variant, y = seconds, fill = variant)) +
       geom_boxplot() +

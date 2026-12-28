@@ -17,10 +17,10 @@ benchmark_cases <- data.frame(
                  "double_output", "double_output", rep("matrix_input", 3L), "logical_input",
                  "raw_input", "string_output", "string_output", "pairlist_nodes",
                  "map_output", "map_output", "double_input", "named_double_input",
-                 "double_input")
+                 "protection_operations")
 )
 
-benchmark_sizes <- function(case, target_bytes) {
+benchmark_size <- function(case, n) {
   basis <- switch(case$size_basis,
     double_input =,
     double_output =,
@@ -34,7 +34,8 @@ benchmark_sizes <- function(case, target_bytes) {
     pairlist_nodes = function(n) as.pairlist(vector("list", n)),
     # The map result contains a list of integer scalars and a double key per entry.
     map_output = function(n) list(as.list(seq_len(n)), numeric(n)),
-    named_double_input = function(n) setNames(numeric(n), rep("key", n))
+    named_double_input = function(n) setNames(numeric(n), rep("key", n)),
+    protection_operations = function(n) numeric(1L)
   )
   samples <- c(128L, 256L)
   bytes <- vapply(samples, function(n) as.numeric(object.size(basis(n))), 0)
@@ -43,12 +44,44 @@ benchmark_sizes <- function(case, target_bytes) {
   if (case$size_basis == "matrix_input") {
     overhead <- overhead + as.numeric(object.size(matrix(0))) - as.numeric(object.size(0))
   }
-  size <- pmax(1, round((target_bytes - overhead) / (per_element * case$step))) * case$step
-  if (any(!is.finite(size) | size > .Machine$integer.max)) {
-    stop("Benchmark size exceeds the supported integer range")
+  data.frame(target_bytes = overhead + per_element * n, input_size = as.integer(n),
+             estimated_object_bytes = overhead + per_element * n)
+}
+
+round_size <- function(n, step, limit) {
+  magnitude <- 10^max(0, floor(log10(max(1, n))) - 1)
+  rounded <- round(n / magnitude) * magnitude
+  as.integer(max(step, min(limit, round(rounded / step) * step)))
+}
+
+calibrate_size <- function(case, measure, target_seconds, max_bytes) {
+  footprint <- benchmark_size(case, c(0L, 1L))$estimated_object_bytes
+  per_element <- diff(footprint)
+  limit <- if (per_element == 0) .Machine$integer.max else
+    min(.Machine$integer.max, floor((max_bytes - footprint[1L]) / per_element))
+  limit <- floor(limit / case$step) * case$step
+  if (limit < case$step) stop("Memory limit is too small for ", case$benchmark)
+  magnitude <- 10^floor(log10(limit))
+  limit <- max(case$step, floor(limit / magnitude) * magnitude)
+  limit <- floor(limit / case$step) * case$step
+  size <- round_size(1e6, case$step, limit)
+  for (attempt in seq_len(5L)) {
+    seconds <- measure(size)
+    message(sprintf("  pilot %d: n=%s, %.6f s/call (goal %.3f s)",
+                    attempt, format(size, big.mark = ",", scientific = FALSE),
+                    seconds, target_seconds))
+    if (seconds >= 0.75 * target_seconds && seconds <= 1.25 * target_seconds) break
+    next_size <- round_size(size * min(20, target_seconds / max(seconds, 0.001)),
+                            case$step, limit)
+    if (next_size == size) break
+    if (attempt < 5L) size <- next_size
   }
-  data.frame(target_bytes = target_bytes, input_size = as.integer(size),
-             estimated_object_bytes = overhead + per_element * size)
+  if (size == limit && seconds < 0.75 * target_seconds) {
+    message("  size cap reached; this fixed test will run below the time goal")
+  } else if (seconds < 0.75 * target_seconds || seconds > 1.25 * target_seconds) {
+    message("  calibration stopped outside the goal range; keeping the reported fixed size")
+  }
+  benchmark_size(case, size)
 }
 
 make_benchmark <- function(name, n, f) {
@@ -89,7 +122,7 @@ make_benchmark <- function(name, n, f) {
       names(x)[n] <- "target"
       function() f(x, "target")
     },
-    protect_object = { x <- numeric(n); function() f(x, 1000000L) },
+    protect_object = { x <- numeric(1L); function() f(x, n) },
     stop("Unknown benchmark: ", name)
   )
 }
@@ -163,22 +196,10 @@ validate_benchmark <- function(build, case) {
   TRUE
 }
 
-measure_batch <- function(call, target_seconds) {
-  calls <- 0
-  chunk <- 1L
-  start <- proc.time()[["elapsed"]]
-  repeat {
-    for (i in seq_len(chunk)) call()
-    calls <- calls + chunk
-    elapsed <- proc.time()[["elapsed"]] - start
-    if (elapsed >= target_seconds) break
-
-    # Check the clock between short chunks, not between individual calls.
-    budget <- min(target_seconds / 20, target_seconds - elapsed)
-    chunk <- max(1, min(10 * chunk, .Machine$integer.max,
-                        floor(budget * calls / max(elapsed, 0.001))))
-  }
-  c(seconds = elapsed / calls, batch_seconds = elapsed, batch_calls = calls)
+measure_call <- function(call) {
+  start <- as.numeric(Sys.time())
+  call()
+  as.numeric(Sys.time()) - start
 }
 
 timing_orders <- function(runs) {
@@ -195,43 +216,56 @@ timing_orders <- function(runs) {
 
 timing_state <- new.env(parent = emptyenv())
 
-prepare_timing <- function(build, case, size, target_seconds) {
+prepare_timing <- function(build, case, size) {
   timing_state$call <- NULL
   gc()
   ns <- loadNamespace(build$package, lib.loc = build$library)
   f <- getExportedValue(ns, case$symbol)
   timing_state$call <- make_benchmark(case$benchmark, size, f)
-  measure_batch(timing_state$call, target_seconds)
+  timing_state$call()
   gc()
   invisible(NULL)
 }
 
-time_prepared <- function(target_seconds) {
-  measure_batch(timing_state$call, target_seconds)
+time_prepared <- function() {
+  gc()
+  measure_call(timing_state$call)
 }
 
-run_timing_workers <- function(builds, case, sizes, runs, target_seconds) {
+run_timing_workers <- function(builds, case, runs, target_seconds, max_bytes) {
   stopifnot(length(builds) == 4L)
   workers <- parallel::makePSOCKcluster(length(builds))
   on.exit(parallel::stopCluster(workers))
   parallel::clusterCall(workers, source, "scripts/regression.R")
 
-  lapply(sizes, function(size) {
-    orders <- timing_orders(runs)
-    for (i in orders[1L, ]) {
-      parallel::clusterCall(workers[i], prepare_timing, builds[[i]], case, size,
-                            target_seconds)
-    }
-    rounds <- lapply(seq_len(runs), function(round) {
-      indices <- orders[round, ]
-      batches <- lapply(indices, function(i) {
-        parallel::clusterCall(workers[i], time_prepared, target_seconds)[[1L]]
-      })
-      data.frame(variant = names(builds)[indices], variant_order = seq_along(indices),
-                 repetition = round, do.call(rbind, batches))
+  tier <- calibrate_size(case, function(size) {
+    parallel::clusterCall(workers[1L], prepare_timing, builds[[1L]], case, size)
+    parallel::clusterCall(workers[1L], time_prepared)[[1L]]
+  }, target_seconds, max_bytes)
+  size <- tier$input_size
+  bytes <- tier$estimated_object_bytes
+  object_size <- if (bytes < 1e6) sprintf("%.0f bytes", bytes) else
+    sprintf("%.2f MB", bytes / 1e6)
+  message(sprintf("  fixed test: n=%s %s; estimated object %s",
+                  format(size, big.mark = ",", scientific = FALSE),
+                  if (case$benchmark == "protect_object") "operations" else "elements",
+                  object_size))
+  orders <- timing_orders(runs)
+  for (variant in orders[1L, ]) {
+    parallel::clusterCall(workers[variant], prepare_timing, builds[[variant]], case, size)
+  }
+  rounds <- lapply(seq_len(runs), function(round) {
+    indices <- orders[round, ]
+    seconds <- vapply(indices, function(variant) {
+      elapsed <- parallel::clusterCall(workers[variant], time_prepared)[[1L]]
+      message(sprintf("  round %d/%d | %-14s | %.6f s/call",
+                      round, runs, names(builds)[variant], elapsed))
+      elapsed
+    }, 0)
+    data.frame(variant = names(builds)[indices], variant_order = seq_along(indices),
+               repetition = round, seconds = seconds)
     })
-    do.call(rbind, rounds)
-  })
+  list(tier = tier, timing = do.call(rbind, rounds))
 }
 
 regression_worker <- function(build, case, phase, sizes, runs, profile) {
@@ -296,31 +330,20 @@ read_count <- function(name, default) {
   as.integer(value)
 }
 
-read_target_mb <- function() {
-  values <- strsplit(Sys.getenv("CPP4R_REGRESSION_TARGET_MB", "1"), ",",
-                     fixed = TRUE)[[1L]]
-  sizes <- suppressWarnings(as.numeric(values))
-  if (!length(sizes) || any(!is.finite(sizes) | sizes <= 0) || anyDuplicated(sizes)) {
-    stop("CPP4R_REGRESSION_TARGET_MB must contain distinct positive numbers")
-  }
-  sizes
-}
-
-read_target_seconds <- function() {
-  name <- "CPP4R_REGRESSION_TARGET_SECONDS"
-  value <- suppressWarnings(as.numeric(Sys.getenv(name, "1")))
+read_positive <- function(name, default) {
+  value <- suppressWarnings(as.numeric(Sys.getenv(name, default)))
   if (!is.finite(value) || value <= 0) stop(name, " must be a positive number")
   value
 }
 
 main <- function() {
-  runs <- read_count("CPP4R_REGRESSION_REPEATS", "25")
-  target_seconds <- read_target_seconds()
+  runs <- read_count("CPP4R_REGRESSION_REPEATS", "100")
+  target_seconds <- read_positive("CPP4R_REGRESSION_TARGET_SECONDS", "0.25")
   memory_runs <- read_count("CPP4R_REGRESSION_MEMORY_RUNS", "1")
   order_seed <- read_count("CPP4R_REGRESSION_ORDER_SEED", "2026")
   cases <- benchmark_cases
-  target_mb <- read_target_mb()
-  target_bytes <- target_mb * 1e6
+  max_bytes <- read_positive("CPP4R_REGRESSION_MAX_MB", "2500") * 1e6
+  
   sources <- c("scripts/regression.R", "scripts/regression-memory.R",
                "cpp4rbench/src/benchmarks.cpp", "cpp4rbench/src/cpp4r.cpp",
                "cpp11bench/src/benchmarks.cpp", "cpp11bench/src/cpp11.cpp",
@@ -351,34 +374,36 @@ main <- function() {
   for (build in builds) run_worker(build, cases, "validate", integer())
 
   records <- list()
+  message(sprintf("Timing %d fixed workloads: %d rounds, goal %.3f s/call on checkout, ",
+                  nrow(cases), runs, target_seconds),
+          sprintf("estimated object cap %.1f MB", max_bytes / 1e6))
   set.seed(order_seed)
   for (j in seq_len(nrow(cases))) {
     case <- cases[j, ]
-    tiers <- benchmark_sizes(case, target_bytes)
-    sizes <- tiers$input_size
-    message(case$benchmark, ": sizes ", paste(sizes, collapse = ", "),
-            " (", paste(target_mb, collapse = ", "), " MB)")
-    times <- run_timing_workers(builds, case, sizes, runs, target_seconds)
+    message(sprintf("[%d/%d] %s", j, nrow(cases), case$benchmark))
+    measured <- run_timing_workers(builds, case, runs, target_seconds, max_bytes)
+    tier <- measured$tier
+    size <- tier$input_size
+    times <- measured$timing
     memory_order <- sample(names(builds))
     for (variant in memory_order) {
       build <- builds[[variant]]
-      alloc <- run_worker(build, case, "memory", sizes, memory_runs, "profile_allocations")
-      rss <- run_worker(build, case, "memory", sizes, memory_runs, "profile_rss")
-      for (i in seq_len(nrow(tiers))) {
-        timing <- times[[i]][times[[i]]$variant == variant, ]
-        batch <- timing[c("seconds", "batch_seconds", "batch_calls")]
-        memory <- cbind(alloc[[i]], rss[[i]])
-        records[[length(records) + 1L]] <- data.frame(
+      message("  memory | ", variant, " | ", memory_runs, " trial(s)")
+      alloc <- run_worker(build, case, "memory", size, memory_runs, "profile_allocations")
+      rss <- run_worker(build, case, "memory", size, memory_runs, "profile_rss")
+      timing <- times[times$variant == variant, ]
+      elapsed <- timing["seconds"]
+      memory <- cbind(alloc[[1L]], rss[[1L]])
+      records[[length(records) + 1L]] <- data.frame(
           benchmark = case$benchmark, variant = variant, version = build$version,
           variant_order = c(timing$variant_order, rep(match(variant, memory_order), memory_runs)),
-          size_basis = case$size_basis, as.list(tiers[i, ]),
+          size_basis = case$size_basis, as.list(tier),
           measurement = rep(c("timing", "memory"), c(runs, memory_runs)),
           repetition = c(timing$repetition, seq_len(memory_runs)),
-          rbind(batch, batch[rep(NA_integer_, memory_runs), ]),
+          rbind(elapsed, elapsed[rep(NA_integer_, memory_runs), , drop = FALSE]),
           rbind(matrix(NA_real_, runs, ncol(memory), dimnames = list(NULL, colnames(memory))),
                 memory)
         )
-      }
     }
   }
   output <- commandArgs(trailingOnly = TRUE)[1L]
@@ -395,6 +420,9 @@ main <- function() {
     sources = source_checksums,
     timing_design = "interleaved",
     timing_target_seconds = target_seconds,
+    timing_unit = "single_call",
+    sizing_variant = "cpp4r_current",
+    max_object_bytes = max_bytes,
     order_seed = order_seed
   )
   saveRDS(result, output, compress = "xz")

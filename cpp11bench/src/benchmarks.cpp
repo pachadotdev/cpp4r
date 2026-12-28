@@ -105,9 +105,10 @@ writable::doubles slice_sums(const doubles_matrix<S>& x, int n) {
 
 [[cpp11::register]] writable::raws raw_xor_(raws x, raws mask) {
   if (mask.size() != 1) stop("mask must be a single byte");
-  writable::raws out(x.size());
+  const R_xlen_t n = x.size();
+  writable::raws out(n);
   const Rbyte m = mask[0];
-  for (R_xlen_t i = 0; i < x.size(); ++i) out[i] = x[i] ^ m;
+  for (R_xlen_t i = 0; i < n; ++i) out[i] = x[i] ^ m;
   return out;
 }
 

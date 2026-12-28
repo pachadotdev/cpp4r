@@ -155,9 +155,10 @@ LogicalVector negate_logical_(LogicalVector x) {
 // [[Rcpp::export(rng = false)]]
 RawVector raw_xor_(RawVector x, RawVector mask) {
   if (mask.size() != 1) stop("mask must be a single byte");
-  RawVector out(x.size());
+  const R_xlen_t n = x.size();
+  RawVector out(n);
   const Rbyte m = mask[0];
-  for (R_xlen_t i = 0; i < x.size(); ++i) out[i] = x[i] ^ m;
+  for (R_xlen_t i = 0; i < n; ++i) out[i] = x[i] ^ m;
   return out;
 }
 
@@ -175,9 +176,9 @@ CharacterVector grow_strings_(R_xlen_t n, int seed) {
   set_seed(seed);
   if (n < 0) stop("length must be nonnegative");
   RNGScope scope;
-  std::vector<std::string> out;
+  CharacterVector out(0);
   for (R_xlen_t i = 0; i < n; ++i) out.push_back(draw_random_string());
-  return wrap(out);
+  return out;
 }
 
 // [[Rcpp::export(rng = false)]]
