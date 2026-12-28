@@ -32,7 +32,11 @@ inline r_vector<T>::r_vector(SEXP&& data, bool is_altrep)
 //   - data is owned (no duplicate needed)
 template <typename T>
 CPP4R_ALWAYS_INLINE r_vector<T>::r_vector(SEXP data, fresh_allocation_tag)
-    : cpp4r::r_vector<T>(), capacity_(Rf_xlength(data)) {
+    : r_vector(data, fresh_allocation_tag{}, Rf_xlength(data)) {}
+
+template <typename T>
+CPP4R_ALWAYS_INLINE r_vector<T>::r_vector(SEXP data, fresh_allocation_tag, R_xlen_t size)
+    : cpp4r::r_vector<T>(), capacity_(size) {
   // Direct initialization bypassing parent constructor overhead
   data_ = data;
   protect_ = detail::store::insert(data);
@@ -147,7 +151,7 @@ inline void r_vector<T>::named_arg_assign_elt(R_xlen_t i, underlying_type elt,
 
 template <typename T>
 CPP4R_ALWAYS_INLINE r_vector<T>::r_vector(const R_xlen_t size)
-    : r_vector(Rf_allocVector(get_sexptype(), size), fresh_allocation_tag{}) {}
+    : r_vector(Rf_allocVector(get_sexptype(), size), fresh_allocation_tag{}, size) {}
 
 template <typename T>
 template <typename Iter>

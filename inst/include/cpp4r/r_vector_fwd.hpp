@@ -248,6 +248,8 @@ class r_vector : public cpp4r::r_vector<T> {
  private:
   R_xlen_t capacity_ = 0;
 
+  r_vector(SEXP data, fresh_allocation_tag, R_xlen_t size);
+
   using cpp4r::r_vector<T>::data_;
   using cpp4r::r_vector<T>::data_p_;
   using cpp4r::r_vector<T>::is_altrep_;
