@@ -163,13 +163,78 @@ validate_benchmark <- function(build, case) {
   TRUE
 }
 
-measure_call <- function(call) {
-  start <- as.numeric(Sys.time())
-  call()
-  as.numeric(Sys.time()) - start
+measure_batch <- function(call, target_seconds) {
+  calls <- 0
+  chunk <- 1L
+  start <- proc.time()[["elapsed"]]
+  repeat {
+    for (i in seq_len(chunk)) call()
+    calls <- calls + chunk
+    elapsed <- proc.time()[["elapsed"]] - start
+    if (elapsed >= target_seconds) break
+
+    # Check the clock between short chunks, not between individual calls.
+    budget <- min(target_seconds / 20, target_seconds - elapsed)
+    chunk <- max(1, min(10 * chunk, .Machine$integer.max,
+                        floor(budget * calls / max(elapsed, 0.001))))
+  }
+  c(seconds = elapsed / calls, batch_seconds = elapsed, batch_calls = calls)
 }
 
-regression_worker <- function(build, case, phase, sizes, runs, profile = NULL) {
+timing_orders <- function(runs) {
+  # Each four-round block balances both positions and adjacent variant pairs.
+  square <- rbind(c(1L, 2L, 4L, 3L), c(2L, 3L, 1L, 4L),
+                  c(3L, 4L, 2L, 1L), c(4L, 1L, 3L, 2L))
+  blocks <- lapply(seq_len(ceiling(runs / 4L)), function(i) {
+    block <- square[sample.int(4L), , drop = FALSE]
+    block[] <- sample.int(4L)[block]
+    block
+  })
+  do.call(rbind, blocks)[seq_len(runs), , drop = FALSE]
+}
+
+timing_state <- new.env(parent = emptyenv())
+
+prepare_timing <- function(build, case, size, target_seconds) {
+  timing_state$call <- NULL
+  gc()
+  ns <- loadNamespace(build$package, lib.loc = build$library)
+  f <- getExportedValue(ns, case$symbol)
+  timing_state$call <- make_benchmark(case$benchmark, size, f)
+  measure_batch(timing_state$call, target_seconds)
+  gc()
+  invisible(NULL)
+}
+
+time_prepared <- function(target_seconds) {
+  measure_batch(timing_state$call, target_seconds)
+}
+
+run_timing_workers <- function(builds, case, sizes, runs, target_seconds) {
+  stopifnot(length(builds) == 4L)
+  workers <- parallel::makePSOCKcluster(length(builds))
+  on.exit(parallel::stopCluster(workers))
+  parallel::clusterCall(workers, source, "scripts/regression.R")
+
+  lapply(sizes, function(size) {
+    orders <- timing_orders(runs)
+    for (i in orders[1L, ]) {
+      parallel::clusterCall(workers[i], prepare_timing, builds[[i]], case, size,
+                            target_seconds)
+    }
+    rounds <- lapply(seq_len(runs), function(round) {
+      indices <- orders[round, ]
+      batches <- lapply(indices, function(i) {
+        parallel::clusterCall(workers[i], time_prepared, target_seconds)[[1L]]
+      })
+      data.frame(variant = names(builds)[indices], variant_order = seq_along(indices),
+                 repetition = round, do.call(rbind, batches))
+    })
+    do.call(rbind, rounds)
+  })
+}
+
+regression_worker <- function(build, case, phase, sizes, runs, profile) {
   if (phase == "validate") {
     return(vapply(seq_len(nrow(case)), function(i) validate_benchmark(build, case[i, ]),
                   logical(1)))
@@ -179,18 +244,11 @@ regression_worker <- function(build, case, phase, sizes, runs, profile = NULL) {
   warm <- make_benchmark(case$benchmark, max(32L, case$step), f)
   warm()
   rm(warm)
-  if (phase == "memory") {
-    source("scripts/regression-memory.R", local = TRUE)
-    profile <- get(profile)
-  }
+  source("scripts/regression-memory.R", local = TRUE)
+  profile <- get(profile)
   lapply(sizes, function(n) {
     call <- make_benchmark(case$benchmark, n, f)
-    if (phase == "memory") {
-      do.call(rbind, replicate(runs, profile(call), simplify = FALSE))
-    } else {
-      gc()
-      replicate(runs, measure_call(call))
-    }
+    do.call(rbind, replicate(runs, profile(call), simplify = FALSE))
   })
 }
 
@@ -239,7 +297,7 @@ read_count <- function(name, default) {
 }
 
 read_target_mb <- function() {
-  values <- strsplit(Sys.getenv("CPP4R_REGRESSION_TARGET_MB", "500"), ",",
+  values <- strsplit(Sys.getenv("CPP4R_REGRESSION_TARGET_MB", "1"), ",",
                      fixed = TRUE)[[1L]]
   sizes <- suppressWarnings(as.numeric(values))
   if (!length(sizes) || any(!is.finite(sizes) | sizes <= 0) || anyDuplicated(sizes)) {
@@ -248,9 +306,18 @@ read_target_mb <- function() {
   sizes
 }
 
+read_target_seconds <- function() {
+  name <- "CPP4R_REGRESSION_TARGET_SECONDS"
+  value <- suppressWarnings(as.numeric(Sys.getenv(name, "1")))
+  if (!is.finite(value) || value <= 0) stop(name, " must be a positive number")
+  value
+}
+
 main <- function() {
-  runs <- read_count("CPP4R_REGRESSION_REPEATS", "10000")
+  runs <- read_count("CPP4R_REGRESSION_REPEATS", "25")
+  target_seconds <- read_target_seconds()
   memory_runs <- read_count("CPP4R_REGRESSION_MEMORY_RUNS", "1")
+  order_seed <- read_count("CPP4R_REGRESSION_ORDER_SEED", "2026")
   cases <- benchmark_cases
   target_mb <- read_target_mb()
   target_bytes <- target_mb * 1e6
@@ -284,28 +351,30 @@ main <- function() {
   for (build in builds) run_worker(build, cases, "validate", integer())
 
   records <- list()
-  set.seed(2026)
+  set.seed(order_seed)
   for (j in seq_len(nrow(cases))) {
     case <- cases[j, ]
     tiers <- benchmark_sizes(case, target_bytes)
     sizes <- tiers$input_size
     message(case$benchmark, ": sizes ", paste(sizes, collapse = ", "),
             " (", paste(target_mb, collapse = ", "), " MB)")
-    order <- sample(names(builds))
-    for (variant in order) {
+    times <- run_timing_workers(builds, case, sizes, runs, target_seconds)
+    memory_order <- sample(names(builds))
+    for (variant in memory_order) {
       build <- builds[[variant]]
-      times <- run_worker(build, case, "timing", sizes, runs)
       alloc <- run_worker(build, case, "memory", sizes, memory_runs, "profile_allocations")
       rss <- run_worker(build, case, "memory", sizes, memory_runs, "profile_rss")
       for (i in seq_len(nrow(tiers))) {
+        timing <- times[[i]][times[[i]]$variant == variant, ]
+        batch <- timing[c("seconds", "batch_seconds", "batch_calls")]
         memory <- cbind(alloc[[i]], rss[[i]])
         records[[length(records) + 1L]] <- data.frame(
           benchmark = case$benchmark, variant = variant, version = build$version,
-          variant_order = match(variant, order),
+          variant_order = c(timing$variant_order, rep(match(variant, memory_order), memory_runs)),
           size_basis = case$size_basis, as.list(tiers[i, ]),
           measurement = rep(c("timing", "memory"), c(runs, memory_runs)),
-          repetition = c(seq_len(runs), seq_len(memory_runs)),
-          seconds = c(times[[i]], rep(NA_real_, memory_runs)),
+          repetition = c(timing$repetition, seq_len(memory_runs)),
+          rbind(batch, batch[rep(NA_integer_, memory_runs), ]),
           rbind(matrix(NA_real_, runs, ncol(memory), dimnames = list(NULL, colnames(memory))),
                 memory)
         )
@@ -317,13 +386,16 @@ main <- function() {
   config <- function(key) {
     system2(file.path(R.home("bin"), "R"), c("CMD", "config", key), stdout = TRUE)
   }
+  compiler_keys <- c("CXX", "CXXFLAGS", "CXX20", "CXX20FLAGS")
   attr(result, "metadata") <- list(
     timestamp = format(Sys.time(), tz = "UTC", usetz = TRUE),
     R = R.version.string, platform = R.version$platform, system = Sys.info(),
-    compiler = setNames(lapply(c("CXX", "CXXFLAGS", "CXX20", "CXX20FLAGS"), config),
-                        c("CXX", "CXXFLAGS", "CXX20", "CXX20FLAGS")),
+    compiler = c(setNames(lapply(compiler_keys, config), compiler_keys),
+                 as.list(Sys.getenv(c("PKG_CXXFLAGS", "R_MAKEVARS_USER")))),
     sources = source_checksums,
-    order_seed = 2026L
+    timing_design = "interleaved",
+    timing_target_seconds = target_seconds,
+    order_seed = order_seed
   )
   saveRDS(result, output, compress = "xz")
   message("Wrote ", output)

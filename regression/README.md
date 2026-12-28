@@ -7,9 +7,8 @@ installs the checkout and the CRAN release of cpp4r into separate temporary libr
 that library. `cpp4rbench` has no vendored headers and does not compile or
 modify `cpp4rtest`. The other kernels come from `cpp11bench` and `Rcppbench`.
 
-Each workload runs at three fixed object-size tiers: **100, 200, and 300 MB**
-(1 MB = 1,000,000 bytes).
-No timing calibration is needed. All four implementations use the same `input_size`
+Each workload runs at a fixed object-size tier of **1 MB** by default
+(1 MB = 1,000,000 bytes). All four implementations use the same `input_size`
 (element count) and input values at each tier. `target_bytes` is the tier;
 `estimated_object_bytes` is the footprint after rounding to a valid size, including
 full matrix columns.
@@ -36,21 +35,45 @@ accumulator. These are end-to-end comparisons of the chosen implementations, not
 proof that a library is universally faster or that its API operations cost the same.
 
 Each run writes one new `regression/benchmark-*.rds`. Filter `measurement`
-to `timing` for the 100 individual elapsed times (`seconds`) per workload,
-size tier, and implementation by default. Input setup is outside the timer, except for the
+to `timing` for 25 matched rounds per workload and size tier by default.
+Each round times one batch from each implementation in sequence, never
+concurrently. The runner keeps the four builds in separate R workers and
+warms them up at the selected size before measuring. In every complete
+four-round block, each variant takes each `variant_order` position once
+and follows each other variant once within a round. The randomized schedule
+is reproducible; `repetition` identifies matched rounds.
+
+Each batch repeats complete calls for about one second, stopping
+after one call if it already exceeds the target. `batch_seconds` and `batch_calls`
+record the actual elapsed time and call count. `seconds` is their ratio
+(elapsed seconds per call), so implementations that finish more calls are
+still comparable. Input setup is outside the timer, except for the
 fresh compact sequences used in the ALTREP cases. Filter to `memory` for one
 trial per workload, size tier, and implementation by default. Timing, R allocation,
-and RSS use separate workers. The RDS metadata records R, platform, compiler
-configuration, source checksums and the order seed. The four variants run in a
-reproducibly shuffled order per workload (`variant_order`); their repetitions
-remain grouped, not interleaved, so machine load, thermal drift, garbage
-collection and run order can still affect comparisons. Run multiple independent
-experiments before drawing conclusions.
+and RSS use separate workers; each timing worker holds its own input.
+The RDS metadata records R, platform, compiler configuration and flag
+overrides, timing design and target, source checksums and the order seed.
 
-The inference script also writes boxplots, memory summaries and pairwise median
-tests. Repetitions within one process are not independent experiments; the
-p-values are exploratory, not proof of a performance difference. Measurements
-from runs using different benchmark kernels are not directly comparable.
+The inference script writes boxplots, memory summaries and `*-median-tests.csv`.
+For each comparator, `slowdown_pct` is the median of the within-round
+timing ratios (checkout divided by comparator), expressed as a percent
+change. `losing = TRUE` requires a one-sided sign test to find that the
+checkout is consistently slower by more than the practical margin (5% by
+default), at a Holm-adjusted p-value of at most 0.05 across the whole
+report. `FALSE` means there was insufficient evidence, not that performance
+is equivalent. Rounds in one run can still be correlated, so treat the
+p-values as a screening tool. For older RDS files with grouped timings, the
+script still reports descriptive medians but leaves paired results and
+`losing` blank.
+
+Run on a quiet machine and repeat a flagged result in a fresh run with a
+different order seed before attributing it to a header change. Balanced rounds
+reduce drift but do not eliminate garbage collection, machine load, or
+differences in generated code layout. With GCC, cross-check suspected layout
+effects by rebuilding both variants with
+`PKG_CXXFLAGS="-falign-functions=64 -falign-loops=64 -falign-jumps=64" make regression`
+and comparing against the normal build. Measurements from different benchmark
+kernels are not directly comparable.
 
 | Memory column        | Meaning                                                           |
 | -------------------- | ----------------------------------------------------------------- |
@@ -68,7 +91,16 @@ requires Linux with access to `/proc/self/status` and permission to reset
 `/proc/self/clear_refs`; allocation profiling requires R memory profiling
 support. Unavailable counters are `NA`.
 
-Set `CPP4R_REGRESSION_REPEATS=1` for a quicker run (the default is 100).
+Set `CPP4R_REGRESSION_REPEATS=1` for a smoke test with no statistical power
+(the default of 25 rounds takes about 37 minutes of timing per size tier,
+plus builds, warm-up, and memory profiling).
+`CPP4R_REGRESSION_TARGET_SECONDS` sets the elapsed-time target per batch
+(default `1`); a shorter target is useful for smoke tests.
+`CPP4R_REGRESSION_ORDER_SEED` changes the randomized schedule (default `2026`).
+`CPP4R_REGRESSION_MIN_SLOWDOWN_PCT` changes the practical margin (default `5`).
+To reapply a different margin without collecting new timings, run
+`Rscript scripts/regression-inference.R input.rds output-prefix` with the new
+setting.
 `CPP4R_REGRESSION_MEMORY_RUNS` sets the number of memory trials.
 `CPP4R_REGRESSION_CRAN` overrides the CRAN mirror.
 `CPP4R_REGRESSION_TARGET_MB` overrides the comma-separated size tiers; for

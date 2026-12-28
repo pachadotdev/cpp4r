@@ -2,33 +2,46 @@ library(data.table)
 library(ggplot2)
 
 # Usage: Rscript scripts/regression-inference.R [input.rds] [output-prefix]
-median_comparisons <- function(data) {
-  current <- data[variant == "cpp4r_current", seconds]
+median_comparisons <- function(data, paired, min_slowdown_pct) {
+  current <- data[variant == "cpp4r_current"]
   variants <- intersect(c("cpp4r_cran", "cpp11", "Rcpp"), unique(data$variant))
-  if (!length(current) || !length(variants)) return(NULL)
+  if (!nrow(current) || !length(variants)) return(NULL)
+  if (paired && (anyNA(data$repetition) || anyDuplicated(data[, .(variant, repetition)]))) {
+    stop("Interleaved timing data must have one observation per variant and round")
+  }
 
-  results <- rbindlist(lapply(variants, function(other) {
-    comparison <- data[variant == other, seconds]
-    pooled_median <- median(c(current, comparison))
-    counts <- rbind(
-      c(sum(current < pooled_median), sum(current > pooled_median)),
-      c(sum(comparison < pooled_median), sum(comparison > pooled_median))
-    )
-    p_value <- if (all(rowSums(counts) > 0L) && all(colSums(counts) > 0L)) {
-      fisher.test(counts)$p.value
-    } else {
-      NA_real_
+  rbindlist(lapply(variants, function(other) {
+    comparison <- data[variant == other]
+    pairs <- NA_integer_
+    slowdown_pct <- p_value <- NA_real_
+    if (paired) {
+      matched <- match(current$repetition, comparison$repetition)
+      complete <- !is.na(matched)
+      current_seconds <- current$seconds[complete]
+      comparison_seconds <- comparison$seconds[matched[complete]]
+      pairs <- length(current_seconds)
+      if (pairs > 0L) {
+        slowdown_pct <- 100 * (median(current_seconds / comparison_seconds) - 1)
+        # One-sided sign test; ties at the margin do not count as losses.
+        above <- sum(current_seconds > comparison_seconds * (1 + min_slowdown_pct / 100))
+        p_value <- pbinom(above - 1L, pairs, 0.5, lower.tail = FALSE)
+      }
     }
-    current_median <- median(current)
-    comparison_median <- median(comparison)
+    current_median <- median(current$seconds)
+    comparison_median <- median(comparison$seconds)
     data.table(comparator = other, cpp4r_seconds = current_median,
       comparator_seconds = comparison_median,
       difference_seconds = current_median - comparison_median,
-      losing = current_median > comparison_median, p_value = p_value)
+      pairs = pairs, slowdown_pct = slowdown_pct, min_slowdown_pct = min_slowdown_pct,
+      p_value = p_value)
   }))
-  results[, p_adjusted := p.adjust(p_value, method = "holm")]
-  results[, p_value := NULL]
-  results
+}
+
+read_min_slowdown_pct <- function() {
+  name <- "CPP4R_REGRESSION_MIN_SLOWDOWN_PCT"
+  value <- suppressWarnings(as.numeric(Sys.getenv(name, "5")))
+  if (!is.finite(value) || value < 0) stop(name, " must be a nonnegative number")
+  value
 }
 
 median_or_na <- function(x) {
@@ -41,14 +54,23 @@ main <- function() {
   if (length(args) > 2L) stop("Usage: Rscript scripts/regression-inference.R [input.rds] [output-prefix]")
   input <- if (length(args)) args[1L] else "regression/benchmark-2cad22d17c956.rds"
   prefix <- if (length(args) == 2L) args[2L] else sub("\\.[Rr][Dd][Ss]$", "", input)
-  d <- setDT(readRDS(input))
+  min_slowdown_pct <- read_min_slowdown_pct()
+  d <- readRDS(input)
+  paired <- identical(attr(d, "metadata")$timing_design, "interleaved")
+  setDT(d)
   timing <- d[measurement == "timing" & is.finite(seconds)]
-  if (!nrow(timing)) stop("No finite timing observations in ", input)
+  if (paired) {
+    timing <- timing[seconds > 0]
+  } else {
+    message("Legacy timing data has no matched rounds; reporting descriptive medians only")
+  }
+  if (!nrow(timing)) stop("No usable timing observations in ", input)
 
-  # Mood's median test: omit pooled-median ties and use Fisher's exact test.
-  # Holm adjustment is per benchmark and size; losing compares observed medians.
-  comparisons <- timing[, median_comparisons(.SD),
-    by = .(benchmark, target_bytes, input_size), .SDcols = c("variant", "seconds")]
+  comparisons <- timing[, median_comparisons(.SD, paired, min_slowdown_pct),
+    by = .(benchmark, target_bytes, input_size), .SDcols = c("variant", "repetition", "seconds")]
+  if (!nrow(comparisons)) stop("No comparable timing observations in ", input)
+  comparisons[, p_adjusted := p.adjust(p_value, method = "holm")]
+  comparisons[, losing := p_adjusted <= 0.05]
   fwrite(comparisons, paste0(prefix, "-median-tests.csv"))
 
   memory_columns <- c("r_alloc_bytes", "r_new_pages", "rss_before_bytes",
@@ -68,7 +90,7 @@ main <- function() {
     print(ggplot(plot_data, aes(x = variant, y = seconds, fill = variant)) +
       geom_boxplot() +
       facet_wrap(~size_label, scales = "free_y") +
-      labs(title = case, x = "Variant", y = "Elapsed time (seconds)") +
+      labs(title = case, x = "Variant", y = "Elapsed time per call (seconds)") +
       theme_bw() +
       theme(legend.position = "none", axis.text.x = element_text(angle = 30, hjust = 1)))
   }

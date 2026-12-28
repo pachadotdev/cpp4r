@@ -16,7 +16,7 @@ check:
 	@Rscript -e 'tinydev::pkg_register("./cpp4rtest");'
 	@Rscript -e 'tinydev::pkg_check("./cpp4rtest");'
 
-.PHONY: regression regression-run
+.PHONY: regression regression-eureka2
 regression-eureka2:
 	@sbatch --chdir="$(CURDIR)" "$(CURDIR)/scripts/eureka2-benchmark.sh"
 
@@ -96,7 +96,7 @@ check-cran-extra-%:
 
 clang_format=`which clang-format-21`
 
-format: $(shell find . -name '*.h') $(shell find . -name '*.hpp') $(shell find . -name '*.cxx')
+format: $(shell find . -name '*.h') $(shell find . -name '*.hpp') $(shell find . -name '*.cpp') $(shell find . -name '*.cxx')
 	@${clang_format} -i $?
 
 build-r-devel:
