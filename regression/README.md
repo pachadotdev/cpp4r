@@ -37,13 +37,16 @@ input mutation for these fixtures; it is not a proof of equivalence for all inpu
 Unordered map results are compared without assuming an iteration order.
 
 The implementations use the same inputs and produce the same results, but use
-their own library idioms. In particular, Rcpp growth accumulates into
-`std::vector` and converts to an R vector; cpp4r and cpp11 grow their writable
-vectors directly. Conversion, allocation and trimming are included in the timed
-work. The preallocated growth benchmark is a separate alternative. All string
-builders obtain and restore R's RNG state once per call. Matrix sums use a local
-accumulator. These are end-to-end comparisons of the chosen implementations, not
-proof that a library is universally faster or that its API operations cost the same.
+their own library idioms. For double growth, Rcpp accumulates into `std::vector`
+and converts to an R vector; cpp4r and cpp11 grow their writable vectors directly.
+For string growth, all three grow an R character vector geometrically. The Rcpp
+kernel manages capacity explicitly because `CharacterVector::push_back()`
+reallocates and copies on each append. Conversion, allocation and trimming are
+included in the timed work. The preallocated double and string benchmarks are
+separate alternatives. All string builders obtain and restore R's RNG state once
+per call. Matrix sums use a local accumulator. These are end-to-end comparisons
+of the chosen implementations, not proof that a library is universally faster
+or that its API operations cost the same.
 
 Each run writes one new `regression/benchmark-*.rds`. Filter `measurement`
 to `timing` for five matched rounds per workload by default.

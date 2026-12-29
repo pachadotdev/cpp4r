@@ -176,9 +176,7 @@ CharacterVector grow_strings_(R_xlen_t n, int seed) {
   set_seed(seed);
   if (n < 0) stop("length must be nonnegative");
   RNGScope scope;
-  CharacterVector out(0);
-  for (R_xlen_t i = 0; i < n; ++i) out.push_back(draw_random_string());
-  return out;
+  return grow_vector<CharacterVector>(n, [](R_xlen_t) { return draw_random_string(); });
 }
 
 // [[Rcpp::export(rng = false)]]
