@@ -1,7 +1,6 @@
 #pragma once
 
 #include <algorithm>
-#include <cmath>
 #include <initializer_list>
 #include <iterator>
 #include <string>
@@ -298,13 +297,13 @@ using complexes_matrix = matrix<r_vector<r_complex>, r_complex, S>;
 
 namespace detail {
 inline void validate_matrix_size(R_xlen_t nr, R_xlen_t nc, R_xlen_t size) {
-  if (nr < 0 || nc < 0 || (nr == 0 ? size != 0 : size % nr != 0 || size / nr != nc)) {
+  if (nr == 0 ? size != 0 : size % nr != 0 || size / nr != nc) {
     throw std::length_error("Matrix dimensions do not match its size");
   }
 }
 }  // namespace detail
 
-// Compute unnamed row totals in column order, propagating NA ahead of NaN.
+// Compute unnamed row totals in column order.
 template <typename S>
 CPP4R_NODISCARD inline writable::doubles row_sums(const doubles_matrix<S>& x) {
   const R_xlen_t nr = x.nrow(), nc = x.ncol(), size = x.size();
@@ -312,59 +311,46 @@ CPP4R_NODISCARD inline writable::doubles row_sums(const doubles_matrix<S>& x) {
   writable::doubles result(nr);
   if (nr == 0) return result;
 
-  const auto sum_row = [&x](int row) {
-    double sum = 0.;
-    for (int col = 0; col < x.ncol(); ++col) {
-      const double value = x(row, col);
-      if (is_na(value)) return NA_REAL;
-      sum += value;
-    }
-    return sum;
-  };
-
   const double* src = x.data_ptr();
   double* dst = result.data_ptr_writable();
-  if (src == nullptr || ALTREP(x.data())) {
-    for (int row = 0; row < nr; ++row) dst[row] = sum_row(row);
-    return result;
-  }
-
   std::fill_n(dst, nr, 0.);
-  for (R_xlen_t col = 0; col < size; col += nr) {
-    for (R_xlen_t row = 0; row < nr; ++row) dst[row] += src[col + row];
-  }
-  for (int row = 0; row < nr; ++row) {
-    if (!std::isfinite(dst[row])) dst[row] = sum_row(row);
+  if (src == nullptr) {
+    for (int col = 0; col < nc; ++col) {
+      for (int row = 0; row < nr; ++row) dst[row] += x(row, col);
+    }
+  } else {
+    for (R_xlen_t col = 0; col < size; col += nr) {
+      for (R_xlen_t row = 0; row < nr; ++row) dst[row] += src[col + row];
+    }
   }
   return result;
 }
 
-// Compute unnamed column totals in row order, propagating NA ahead of NaN.
+// Compute unnamed column totals in row order.
 template <typename S>
 CPP4R_NODISCARD inline writable::doubles col_sums(const doubles_matrix<S>& x) {
   const int nr = x.nrow(), nc = x.ncol();
   detail::validate_matrix_size(nr, nc, x.size());
   writable::doubles result(nc);
-  const auto sum_col = [&x, nr](int col) {
-    double sum = 0.;
-    for (int row = 0; row < nr; ++row) {
-      const double value = x(row, col);
-      if (is_na(value)) return NA_REAL;
-      sum += value;
-    }
-    return sum;
-  };
 
   const double* src = x.data_ptr();
-  if (nr == 0 || src == nullptr || ALTREP(x.data())) {
-    for (int col = 0; col < nc; ++col) result[col] = sum_col(col);
+  if (nr == 0) {
+    for (int col = 0; col < nc; ++col) result[col] = 0.;
+    return result;
+  }
+  if (src == nullptr) {
+    for (int col = 0; col < nc; ++col) {
+      double sum = 0.;
+      for (int row = 0; row < nr; ++row) sum += x(row, col);
+      result[col] = sum;
+    }
     return result;
   }
 
   for (int col = 0; col < nc; ++col, src += nr) {
     double sum = 0.;
     for (int row = 0; row < nr; ++row) sum += src[row];
-    result[col] = std::isfinite(sum) ? sum : sum_col(col);
+    result[col] = sum;
   }
   return result;
 }

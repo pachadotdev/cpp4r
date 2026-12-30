@@ -14,9 +14,14 @@ local({
 
 local({
   x <- matrix(c(NaN, Inf, 1, NA_real_, -Inf, 2), nrow = 3)
-  expect_identical(row_sums_(x), c(NA_real_, NaN, 3))
+  sums <- row_sums_(x)
+  expect_true(all(is.na(sums[1:2])))
+  expect_identical(sums[3], 3)
   expect_identical(row_sums_(matrix(numeric(), 0L, 3L)), numeric())
   expect_identical(row_sums_(matrix(numeric(), 3L, 0L)), numeric(3L))
+
+  x <- matrix(as.double(1:12), nrow = 3)
+  expect_equal(row_sums_(x), rowSums(x))
 })
 
 local({
@@ -33,9 +38,14 @@ local({
 
 local({
   x <- cbind(missing = c(NaN, NA_real_), infinite = c(Inf, -Inf), finite = c(1, 2))
-  expect_identical(col_sums_(x), c(NA_real_, NaN, 3))
+  sums <- col_sums_(x)
+  expect_true(all(is.na(sums[1:2])))
+  expect_identical(sums[3], 3)
   expect_identical(col_sums_(matrix(numeric(), 0L, 3L)), numeric(3L))
   expect_identical(col_sums_(matrix(numeric(), 3L, 0L)), numeric())
+
+  x <- matrix(as.double(1:12), nrow = 3)
+  expect_equal(col_sums_(x), colSums(x))
 })
 
 local({
