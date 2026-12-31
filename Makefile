@@ -17,8 +17,10 @@ check:
 	@Rscript -e 'tinydev::pkg_check("./cpp4rtest");'
 
 .PHONY: regression regression-eureka2
+# Example: CPP4R_REGRESSION_REPEATS=100 CPP4R_REGRESSION_TARGET_SECONDS=0.1 CPP4R_REGRESSION_MAX_MB=8000 make regression-eureka2 SBATCH_ARGS="--mem=64G --time=72:00:00"
+SBATCH_ARGS ?=
 regression-eureka2:
-	@sbatch --chdir="$(CURDIR)" "$(CURDIR)/scripts/eureka2-benchmark.sh"
+	@sbatch $(SBATCH_ARGS) --chdir="$(CURDIR)" "$(CURDIR)/scripts/eureka2-benchmark.sh"
 
 regression:
 	Rscript -e 'cpp4r::register("./cpp4rbench")'
