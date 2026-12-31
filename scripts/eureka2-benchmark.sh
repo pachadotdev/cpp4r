@@ -33,5 +33,51 @@ export MKL_NUM_THREADS="$THREADS"
 export BLIS_NUM_THREADS="$THREADS"
 export PKG_NCORES="$THREADS"
 
+# Install repairs into the first user library, ahead of any inherited R_LIBS.
+USER_LIB="${R_LIBS_USER%%:*}"
+mkdir -p "$USER_LIB"
+export R_LIBS="$USER_LIB${R_LIBS:+:$R_LIBS}"
+
+Rscript --vanilla - <<'RSCRIPT'
+lib <- strsplit(Sys.getenv("R_LIBS_USER"), .Platform$path.sep, fixed = TRUE)[[1L]][1L]
+repo <- Sys.getenv("CPP4R_REGRESSION_CRAN", "https://cloud.r-project.org")
+rscript <- file.path(R.home("bin"), "Rscript")
+
+loadable <- function(package) {
+  code <- 'if (!requireNamespace(commandArgs(TRUE)[1L], quietly = TRUE)) quit(status = 1L)'
+  status <- suppressWarnings(system2(rscript, c("--vanilla", "-e", shQuote(code), shQuote(package)),
+                                     stdout = FALSE, stderr = FALSE))
+  identical(status, 0L)
+}
+
+checked <- character()
+repair <- function(package) {
+  if (package %in% checked || package == "R") return(invisible(NULL))
+  checked <<- c(checked, package)
+  if (loadable(package)) return(invisible(NULL))
+
+  installed <- installed.packages()
+  if (package %in% rownames(installed)) {
+    dependencies <- tools::package_dependencies(
+      package, db = installed, which = c("Depends", "Imports", "LinkingTo")
+    )[[1L]]
+    for (dependency in dependencies) repair(dependency)
+  }
+  if (!loadable(package)) {
+    message("Installing ", package, " into ", lib)
+    if (package == "cpp4r") {
+      status <- system2(file.path(R.home("bin"), "R"),
+                        c("CMD", "INSTALL", "-l", shQuote(lib), "."))
+      if (status != 0L) stop("Failed to install cpp4r from the checkout")
+    } else {
+      install.packages(package, lib = lib, repos = repo, type = "source")
+    }
+    if (!loadable(package)) stop("Unable to load ", package, " after installation")
+  }
+}
+
+for (package in c("cpp4r", "cpp11", "Rcpp", "data.table", "ggplot2")) repair(package)
+RSCRIPT
+
 # ---- Run Benchmark --------------------------------------------------------
 make --no-print-directory regression
