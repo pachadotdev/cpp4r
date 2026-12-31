@@ -11,6 +11,7 @@ set -euo pipefail
 
 # 1. Activate Micromamba toolchain so gcc/g++/gfortran and OpenBLAS are available
 #    when cpp4r compiles C++ code during the benchmark
+export MAMBA_ROOT_PREFIX="${MAMBA_ROOT_PREFIX:-$HOME/micromamba}"
 eval "$("$HOME/.local/bin/micromamba" shell hook -s bash)"
 micromamba activate "$HOME/r-toolchain"
 
