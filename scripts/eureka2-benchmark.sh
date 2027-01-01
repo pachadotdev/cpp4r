@@ -1,7 +1,7 @@
 #!/bin/bash
 #SBATCH --job-name=cpp4r-regression
-#SBATCH --output=cpp4r-regression-%j.out
-#SBATCH --error=cpp4r-regression-%j.err
+#SBATCH --output=scripts/cpp4r-regression-%j.out
+#SBATCH --error=scripts/cpp4r-regression-%j.err
 #SBATCH --nodes=1
 #SBATCH --ntasks=1
 

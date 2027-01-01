@@ -49,7 +49,7 @@ benchmark_size <- function(case, n) {
 }
 
 round_size <- function(n, step, limit) {
-  magnitude <- 10^max(0, floor(log10(max(1, n))) - 1)
+  magnitude <- 10^max(0, floor(log10(max(1, n))) - 2)
   rounded <- round(n / magnitude) * magnitude
   as.integer(max(step, min(limit, round(rounded / step) * step)))
 }
@@ -61,25 +61,46 @@ calibrate_size <- function(case, measure, target_seconds, max_bytes) {
     min(.Machine$integer.max, floor((max_bytes - footprint[1L]) / per_element))
   limit <- floor(limit / case$step) * case$step
   if (limit < case$step) stop("Memory limit is too small for ", case$benchmark)
-  magnitude <- 10^floor(log10(limit))
-  limit <- max(case$step, floor(limit / magnitude) * magnitude)
-  limit <- floor(limit / case$step) * case$step
   size <- round_size(1e6, case$step, limit)
-  for (attempt in seq_len(5L)) {
+  sizes <- integer()
+  timings <- numeric()
+  for (attempt in seq_len(20L)) {
     seconds <- measure(size)
-    message(sprintf("  pilot %d: n=%s, %.6f s/call (goal %.3f s)",
+    if (!is.finite(seconds) || seconds < 0) stop("Invalid pilot timing for ", case$benchmark)
+    sizes <- c(sizes, size)
+    timings <- c(timings, seconds)
+    message(sprintf("  pilot %d: n=%s, median %.6f s/call (goal %.3f s)",
                     attempt, format(size, big.mark = ",", scientific = FALSE),
                     seconds, target_seconds))
-    if (seconds >= 0.75 * target_seconds && seconds <= 1.25 * target_seconds) break
-    next_size <- round_size(size * min(20, target_seconds / max(seconds, 0.001)),
-                            case$step, limit)
-    if (next_size == size) break
-    if (attempt < 5L) size <- next_size
+    if (seconds >= 0.95 * target_seconds && seconds <= 1.05 * target_seconds) break
+    lower <- sizes[timings < target_seconds]
+    upper <- sizes[timings > target_seconds]
+    gaps <- outer(lower, upper, function(lo, hi) hi - lo)
+    gaps[gaps <= 0] <- Inf
+    if (length(gaps) && any(is.finite(gaps))) {
+      pair <- arrayInd(which.min(gaps), dim(gaps))
+      lo <- lower[pair[1L]]
+      hi <- upper[pair[2L]]
+      midpoint <- lo + (hi - lo) / 2
+      next_size <- round_size(midpoint, case$step, limit)
+      if (next_size <= lo || next_size >= hi || next_size %in% sizes) {
+        next_size <- round(midpoint / case$step) * case$step
+      }
+      if (next_size <= lo || next_size >= hi) break
+    } else {
+      next_size <- round_size(size * min(20, target_seconds / max(seconds, 0.001)),
+                              case$step, limit)
+    }
+    if (next_size %in% sizes) break
+    size <- next_size
   }
-  if (size == limit && seconds < 0.75 * target_seconds) {
+  best <- which.min(abs(timings - target_seconds))
+  size <- sizes[best]
+  seconds <- timings[best]
+  if (limit %in% sizes && all(timings < 0.95 * target_seconds)) {
     message("  size cap reached; this fixed test will run below the time goal")
-  } else if (seconds < 0.75 * target_seconds || seconds > 1.25 * target_seconds) {
-    message("  calibration stopped outside the goal range; keeping the reported fixed size")
+  } else if (seconds < 0.95 * target_seconds || seconds > 1.05 * target_seconds) {
+    message("  calibration stopped outside the 5% goal range; keeping the closest measured size")
   }
   benchmark_size(case, size)
 }
@@ -202,6 +223,10 @@ measure_call <- function(call) {
   as.numeric(Sys.time()) - start
 }
 
+measure_pilot <- function(measure) {
+  median(vapply(seq_len(3L), function(i) measure(), 0))
+}
+
 timing_orders <- function(runs) {
   # Each four-round block balances both positions and adjacent variant pairs.
   square <- rbind(c(1L, 2L, 4L, 3L), c(2L, 3L, 1L, 4L),
@@ -240,7 +265,7 @@ run_timing_workers <- function(builds, case, runs, target_seconds, max_bytes) {
 
   tier <- calibrate_size(case, function(size) {
     parallel::clusterCall(workers[1L], prepare_timing, builds[[1L]], case, size)
-    parallel::clusterCall(workers[1L], time_prepared)[[1L]]
+    measure_pilot(function() parallel::clusterCall(workers[1L], time_prepared)[[1L]])
   }, target_seconds, max_bytes)
   size <- tier$input_size
   bytes <- tier$estimated_object_bytes
