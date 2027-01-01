@@ -7,14 +7,15 @@ installs the checkout and the CRAN release of cpp4r into separate temporary libr
 that library. `cpp4rbench` has no vendored headers and does not compile or
 modify `cpp4rtest`. The other kernels come from `cpp11bench` and `Rcppbench`.
 
-Each workload is calibrated on the checkout to aim for **one second per call**.
-The runner starts with one million elements, times a warm call, estimates the
-size needed for the time goal, and rounds to two significant digits (for example,
-1,734,567 becomes 1,700,000). It makes at most five pilot measurements.
-Matrices use complete columns. The selected size then stays fixed for every
-round and all four implementations; comparator times need not match the goal.
+Each workload is calibrated to aim for **0.25 seconds per call on the checkout**
+by default. The runner starts with up to one million elements and warms up all
+four implementations at each candidate size. Each pilot runs one balanced
+four-round block in the same interleaved order as the start of the fixed test.
+Only the checkout's median guides sizing, with a tolerance of 5% and at most
+20 candidate sizes. Matrices use complete columns. The selected size stays
+fixed for all four implementations; comparator times need not match the goal.
 Progress reports pilot times, the fixed element count, estimated object size,
-and each variant's elapsed time in each round.
+each variant's elapsed time in each round, and the final checkout median.
 
 Estimated object size is capped at **256 MB** by default to avoid enormous
 inputs for fast kernels. The runner explicitly reports if calibration cannot
@@ -105,8 +106,18 @@ requires Linux with access to `/proc/self/status` and permission to reset
 support. Unavailable counters are `NA`.
 
 Settings:
+* `CPP4R_REGRESSION_<BENCHMARK>` controls an individual benchmark. Use its
+  uppercase name from `scripts/regression.R`; `0` skips validation, calibration,
+  timing, and memory profiling, and `1` (or leaving it unset) enables it. At
+  least one benchmark must be enabled. For example:
+
+  ```sh
+  CPP4R_REGRESSION_GROW_DOUBLE_PREALLOCATED=0 CPP4R_REGRESSION_GROW_DOUBLE=0 \
+    make regression-eureka2
+  ```
+
 * `CPP4R_REGRESSION_REPEATS` to run a benchmark with statistical power (default 100)
-* `CPP4R_REGRESSION_TARGET_SECONDS` sets the checkout's calibration goal per call (default 0.1)
+* `CPP4R_REGRESSION_TARGET_SECONDS` sets the checkout's calibration goal per call (default 0.25)
 * `CPP4R_REGRESSION_ORDER_SEED` changes the randomized schedule (default 2026).
 * `CPP4R_REGRESSION_MIN_SLOWDOWN_PCT` changes the practical margin (default 5).
 * `CPP4R_REGRESSION_MEMORY_RUNS` sets the number of memory trials (default 1).

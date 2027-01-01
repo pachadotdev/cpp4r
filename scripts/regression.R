@@ -223,10 +223,6 @@ measure_call <- function(call) {
   as.numeric(Sys.time()) - start
 }
 
-measure_pilot <- function(measure) {
-  median(vapply(seq_len(3L), function(i) measure(), 0))
-}
-
 timing_orders <- function(runs) {
   # Each four-round block balances both positions and adjacent variant pairs.
   square <- rbind(c(1L, 2L, 4L, 3L), c(2L, 3L, 1L, 4L),
@@ -258,14 +254,31 @@ time_prepared <- function() {
 }
 
 run_timing_workers <- function(builds, case, runs, target_seconds, max_bytes) {
-  stopifnot(length(builds) == 4L)
+  checkout <- match("cpp4r_current", names(builds))
+  stopifnot(length(builds) == 4L, !is.na(checkout))
   workers <- parallel::makePSOCKcluster(length(builds))
   on.exit(parallel::stopCluster(workers))
   parallel::clusterCall(workers, source, "scripts/regression.R")
 
+  orders <- timing_orders(max(4L, runs))
+  prepared_size <- NA_integer_
+  prepare_workers <- function(size) {
+    for (variant in orders[1L, ]) {
+      parallel::clusterCall(workers[variant], prepare_timing, builds[[variant]], case, size)
+    }
+  }
+  time_variant <- function(variant) {
+    parallel::clusterCall(workers[variant], time_prepared)[[1L]]
+  }
   tier <- calibrate_size(case, function(size) {
-    parallel::clusterCall(workers[1L], prepare_timing, builds[[1L]], case, size)
-    measure_pilot(function() parallel::clusterCall(workers[1L], time_prepared)[[1L]])
+    prepare_workers(size)
+    prepared_size <<- size
+    # Use a balanced block, but only checkout timings determine the input size.
+    checkout_seconds <- vapply(seq_len(4L), function(round) {
+      indices <- orders[round, ]
+      vapply(indices, time_variant, 0)[match(checkout, indices)]
+    }, 0)
+    median(checkout_seconds)
   }, target_seconds, max_bytes)
   size <- tier$input_size
   bytes <- tier$estimated_object_bytes
@@ -275,14 +288,11 @@ run_timing_workers <- function(builds, case, runs, target_seconds, max_bytes) {
                   format(size, big.mark = ",", scientific = FALSE),
                   if (case$benchmark == "protect_object") "operations" else "elements",
                   object_size))
-  orders <- timing_orders(runs)
-  for (variant in orders[1L, ]) {
-    parallel::clusterCall(workers[variant], prepare_timing, builds[[variant]], case, size)
-  }
+  if (size != prepared_size) prepare_workers(size)
   rounds <- lapply(seq_len(runs), function(round) {
     indices <- orders[round, ]
     seconds <- vapply(indices, function(variant) {
-      elapsed <- parallel::clusterCall(workers[variant], time_prepared)[[1L]]
+      elapsed <- time_variant(variant)
       message(sprintf("  round %d/%d | %-14s | %.6f s/call",
                       round, runs, names(builds)[variant], elapsed))
       elapsed
@@ -290,7 +300,11 @@ run_timing_workers <- function(builds, case, runs, target_seconds, max_bytes) {
     data.frame(variant = names(builds)[indices], variant_order = seq_along(indices),
                repetition = round, seconds = seconds)
     })
-  list(tier = tier, timing = do.call(rbind, rounds))
+    timing <- do.call(rbind, rounds)
+    checkout_median <- median(timing$seconds[timing$variant == "cpp4r_current"])
+    message(sprintf("  measured checkout median: %.6f s/call (goal %.3f s)",
+                    checkout_median, target_seconds))
+    list(tier = tier, timing = timing)
 }
 
 regression_worker <- function(build, case, phase, sizes, runs, profile) {
@@ -361,12 +375,22 @@ read_positive <- function(name, default) {
   value
 }
 
+select_benchmarks <- function(cases) {
+  keys <- paste0("CPP4R_REGRESSION_", toupper(cases$benchmark))
+  values <- Sys.getenv(keys, unset = "1")
+  invalid <- !values %in% c("0", "1")
+  if (any(invalid)) stop(paste(keys[invalid], collapse = ", "), " must be 0 or 1")
+  enabled <- values == "1"
+  if (!any(enabled)) stop("No benchmarks enabled; set a benchmark switch to 1 or unset it")
+  cases[enabled, , drop = FALSE]
+}
+
 main <- function() {
   runs <- read_count("CPP4R_REGRESSION_REPEATS", "100")
   target_seconds <- read_positive("CPP4R_REGRESSION_TARGET_SECONDS", "0.25")
   memory_runs <- read_count("CPP4R_REGRESSION_MEMORY_RUNS", "1")
   order_seed <- read_count("CPP4R_REGRESSION_ORDER_SEED", "2026")
-  cases <- benchmark_cases
+  cases <- select_benchmarks(benchmark_cases)
   max_bytes <- read_positive("CPP4R_REGRESSION_MAX_MB", "2500") * 1e6
   
   sources <- c("scripts/regression.R", "scripts/regression-memory.R",
@@ -395,7 +419,7 @@ main <- function() {
     Rcpp = build_bench(libs[["Rcpp"]], "Rcpp", "Rcppbench")
   )
 
-  message("Checking every benchmark against a reference before measuring")
+  message("Checking enabled benchmarks against a reference before measuring")
   for (build in builds) run_worker(build, cases, "validate", integer())
 
   records <- list()
