@@ -23,6 +23,9 @@ double sum_dbl_foreach_(NumericVector x) {
 }
 
 // [[Rcpp::export(rng = false)]]
+double sum_dbl_regions_(NumericVector x) { return sum_dbl_foreach_(x); }
+
+// [[Rcpp::export(rng = false)]]
 double sum_int_for_(IntegerVector x) {
   double sum = 0.;
   for (R_xlen_t i = 0; i < x.size(); ++i) sum += x[i];

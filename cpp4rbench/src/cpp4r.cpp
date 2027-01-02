@@ -21,6 +21,13 @@ extern "C" SEXP _cpp4rbench_sum_dbl_foreach_(SEXP x) {
   END_CPP4R
 }
 // benchmarks.cpp
+double sum_dbl_regions_(SEXP x);
+extern "C" SEXP _cpp4rbench_sum_dbl_regions_(SEXP x) {
+  BEGIN_CPP4R
+    return cpp4r::as_sexp(sum_dbl_regions_(cpp4r::as_cpp<cpp4r::decay_t<SEXP>>(x)));
+  END_CPP4R
+}
+// benchmarks.cpp
 double sum_int_for_(integers x);
 extern "C" SEXP _cpp4rbench_sum_int_for_(SEXP x) {
   BEGIN_CPP4R
@@ -152,6 +159,7 @@ extern "C" {
 static const R_CallMethodDef CallEntries[] = {
     {"_cpp4rbench_sum_dbl_for_", (DL_FUNC) &_cpp4rbench_sum_dbl_for_, 1},
     {"_cpp4rbench_sum_dbl_foreach_", (DL_FUNC) &_cpp4rbench_sum_dbl_foreach_, 1},
+    {"_cpp4rbench_sum_dbl_regions_", (DL_FUNC) &_cpp4rbench_sum_dbl_regions_, 1},
     {"_cpp4rbench_sum_int_for_", (DL_FUNC) &_cpp4rbench_sum_int_for_, 1},
     {"_cpp4rbench_sum_int_foreach_", (DL_FUNC) &_cpp4rbench_sum_int_foreach_, 1},
     {"_cpp4rbench_add_vec_for_", (DL_FUNC) &_cpp4rbench_add_vec_for_, 2},

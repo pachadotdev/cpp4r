@@ -27,6 +27,30 @@ double sum_iterator(const Vector& x) {
 
 [[cpp4r::register]] double sum_dbl_foreach_(doubles x) { return sum_iterator(x); }
 
+namespace {
+struct sum_double_chunk {
+  double* sum;
+  void operator()(const double* values, R_xlen_t, R_xlen_t n) const {
+    for (R_xlen_t i = 0; i < n; ++i) *sum += values[i];
+  }
+};
+
+template <typename Vector>
+auto sum_regions(SEXP x, int)
+    -> decltype(Vector::for_each_region(x, sum_double_chunk{nullptr}), double()) {
+  double sum = 0.;
+  Vector::for_each_region(x, sum_double_chunk{&sum});
+  return sum;
+}
+
+template <typename Vector>
+double sum_regions(SEXP x, long) {
+  return sum_iterator(Vector(x));
+}
+}  // namespace
+
+[[cpp4r::register]] double sum_dbl_regions_(SEXP x) { return sum_regions<doubles>(x, 0); }
+
 [[cpp4r::register]] double sum_int_for_(integers x) { return sum_index(x); }
 
 [[cpp4r::register]] double sum_int_foreach_(integers x) { return sum_iterator(x); }

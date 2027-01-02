@@ -1,19 +1,35 @@
+# CPP4R_REGRESSION_REPEATS=10 CPP4R_REGRESSION_TARGET_SECONDS=0.1 CPP4R_REGRESSION_MAX_MB=64 \
+# CPP4R_REGRESSION_SUM_DOUBLE_INDEX=0 CPP4R_REGRESSION_SUM_DOUBLE_ITERATOR=0 \
+# CPP4R_REGRESSION_SUM_INTEGER_INDEX=0 CPP4R_REGRESSION_SUM_INTEGER_ITERATOR=0 \
+# CPP4R_REGRESSION_SUM_DOUBLE_ALTREP=1 CPP4R_REGRESSION_SUM_DOUBLE_ALTREP_REGIONS=1 \
+# CPP4R_REGRESSION_SUM_INTEGER_ALTREP=0 CPP4R_REGRESSION_ADD_DOUBLE=0 \
+# CPP4R_REGRESSION_GROW_DOUBLE=0 CPP4R_REGRESSION_GROW_DOUBLE_PREALLOCATED=0 \
+# CPP4R_REGRESSION_MATRIX_COLUMNS=0 CPP4R_REGRESSION_MATRIX_ROWS=0 \
+# CPP4R_REGRESSION_MATRIX_ADD=0 CPP4R_REGRESSION_LOGICAL_NEGATE=0 \
+# CPP4R_REGRESSION_RAW_XOR=0 CPP4R_REGRESSION_STRINGS_GROW=0 \
+# CPP4R_REGRESSION_STRINGS_ASSIGN=0 CPP4R_REGRESSION_PAIRLIST_TO_LIST=0 \
+# CPP4R_REGRESSION_ORDERED_MAP_TO_LIST=0 CPP4R_REGRESSION_UNORDERED_MAP_TO_LIST=0 \
+# CPP4R_REGRESSION_FIND_INTERVAL=0 CPP4R_REGRESSION_FIND_NAME=0 \
+# CPP4R_REGRESSION_PROTECT_OBJECT=0 make regression
+
 benchmark_cases <- data.frame(
   benchmark = c("sum_double_index", "sum_double_iterator", "sum_integer_index",
-                "sum_integer_iterator", "sum_double_altrep", "sum_integer_altrep",
+                "sum_integer_iterator", "sum_double_altrep", "sum_double_altrep_regions",
+                "sum_integer_altrep",
                 "add_double", "grow_double", "grow_double_preallocated",
                 "matrix_columns", "matrix_rows", "matrix_add", "logical_negate",
                 "raw_xor", "strings_grow", "strings_assign", "pairlist_to_list", "ordered_map_to_list",
                 "unordered_map_to_list", "find_interval", "find_name", "protect_object"),
   symbol = c("sum_dbl_for_", "sum_dbl_foreach_", "sum_int_for_",
-             "sum_int_foreach_", "sum_dbl_foreach_", "sum_int_foreach_",
+             "sum_int_foreach_", "sum_dbl_foreach_", "sum_dbl_regions_", "sum_int_foreach_",
              "add_vec_for_", "grow_", "grow_preallocated_", "col_sums_", "row_sums_",
              "matrix_add_", "negate_logical_", "raw_xor_", "grow_strings_", "assign_", "pairlist_to_list_",
              "ordered_map_to_list_", "unordered_map_to_list_", "findInterval2",
              "find_name_pos_", "protect_one_"),
-  step = rep(c(1L, 2500L, 1L), c(9L, 3L, 10L)),
+  step = rep(c(1L, 2500L, 1L), c(10L, 3L, 10L)),
   size_basis = c("double_input", "double_input", "integer_input", "integer_input",
-                 "dense_double_equivalent", "dense_integer_equivalent", "double_input",
+                 "dense_double_equivalent", "dense_double_equivalent",
+                 "dense_integer_equivalent", "double_input",
                  "double_output", "double_output", rep("matrix_input", 3L), "logical_input",
                  "raw_input", "string_output", "string_output", "pairlist_nodes",
                  "map_output", "map_output", "double_input", "named_double_input",
@@ -113,7 +129,8 @@ make_benchmark <- function(name, n, f) {
     sum_integer_index =,
     sum_integer_iterator = { x <- sample.int(1000L, n, replace = TRUE); function() f(x) },
     # Fresh compact sequences prevent one call's materialization affecting the next.
-    sum_double_altrep = function() f(as.double(seq_len(n))),
+    sum_double_altrep =,
+    sum_double_altrep_regions = function() f(as.double(seq_len(n))),
     sum_integer_altrep = function() f(seq_len(n)),
     add_double = { x <- runif(n); function() f(x, 1) },
     grow_double =,
@@ -152,7 +169,8 @@ reference_kernel <- function(name) {
   switch(name,
     sum_double_index =, sum_double_iterator =,
     sum_integer_index =, sum_integer_iterator =,
-    sum_double_altrep =, sum_integer_altrep = function(x) sum(as.double(x)),
+    sum_double_altrep =, sum_double_altrep_regions =,
+    sum_integer_altrep = function(x) sum(as.double(x)),
     add_double = function(x, num) x + num,
     grow_double =, grow_double_preallocated = function(n) as.double(seq_len(n) - 1L),
     matrix_columns = function(x) colSums(x),
@@ -203,6 +221,14 @@ validate_benchmark <- function(build, case) {
   }
   if (!identical(actual_seed, expected_seed)) {
     stop(case$benchmark, " (", build$package, "): RNG state differs from reference")
+  }
+  if (case$benchmark == "sum_double_altrep_regions") {
+    for (x in list(numeric(), c(1, -3, 7), c(1, NA_real_), c(1, NaN),
+                   as.double(seq_len(1025L)))) {
+      if (!isTRUE(all.equal(f(x), sum(x), tolerance = 1e-12))) {
+        stop(case$benchmark, " (", build$package, "): region sum mismatch")
+      }
+    }
   }
   if (startsWith(case$benchmark, "strings_")) {
     for (size in c(0L, 1L, 33L)) {

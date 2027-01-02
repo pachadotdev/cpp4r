@@ -20,6 +20,13 @@ extern "C" SEXP _cpp11bench_sum_dbl_foreach_(SEXP x) {
   END_CPP11
 }
 // benchmarks.cpp
+double sum_dbl_regions_(doubles x);
+extern "C" SEXP _cpp11bench_sum_dbl_regions_(SEXP x) {
+  BEGIN_CPP11
+    return cpp11::as_sexp(sum_dbl_regions_(cpp11::as_cpp<cpp11::decay_t<doubles>>(x)));
+  END_CPP11
+}
+// benchmarks.cpp
 double sum_int_for_(integers x);
 extern "C" SEXP _cpp11bench_sum_int_for_(SEXP x) {
   BEGIN_CPP11
@@ -221,6 +228,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_cpp11bench_row_sums_",              (DL_FUNC) &_cpp11bench_row_sums_,              1},
     {"_cpp11bench_sum_dbl_for_",           (DL_FUNC) &_cpp11bench_sum_dbl_for_,           1},
     {"_cpp11bench_sum_dbl_foreach_",       (DL_FUNC) &_cpp11bench_sum_dbl_foreach_,       1},
+    {"_cpp11bench_sum_dbl_regions_",       (DL_FUNC) &_cpp11bench_sum_dbl_regions_,       1},
     {"_cpp11bench_sum_int_for_",           (DL_FUNC) &_cpp11bench_sum_int_for_,           1},
     {"_cpp11bench_sum_int_foreach_",       (DL_FUNC) &_cpp11bench_sum_int_foreach_,       1},
     {"_cpp11bench_unordered_map_to_list_", (DL_FUNC) &_cpp11bench_unordered_map_to_list_, 1},

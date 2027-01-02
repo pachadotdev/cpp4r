@@ -20,6 +20,8 @@ using namespace cpp11;
   return sum;
 }
 
+[[cpp11::register]] double sum_dbl_regions_(doubles x) { return sum_dbl_foreach_(x); }
+
 [[cpp11::register]] double sum_int_for_(integers x) {
   double sum = 0.;
   for (R_xlen_t i = 0; i < x.size(); ++i) sum += x[i];

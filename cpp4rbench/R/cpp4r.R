@@ -8,6 +8,10 @@ sum_dbl_foreach_ <- function(x) {
 	.Call(`_cpp4rbench_sum_dbl_foreach_`, x)
 }
 
+sum_dbl_regions_ <- function(x) {
+	.Call(`_cpp4rbench_sum_dbl_regions_`, x)
+}
+
 sum_int_for_ <- function(x) {
 	.Call(`_cpp4rbench_sum_int_for_`, x)
 }

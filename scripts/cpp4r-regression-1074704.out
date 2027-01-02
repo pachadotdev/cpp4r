@@ -1,0 +1,22 @@
+/users/mv00622/R/4.6.2/bin/R
+R version 4.6.2 (2026-10-29) -- "Diversified Portfolio"
+/users/mv00622/r-toolchain/bin/g++
+Rscript -e 'cpp4r::register("./cpp4rbench")'
+Rscript -e 'cpp11::cpp_register("./cpp11bench")'
+Rscript -e 'Rcpp::compileAttributes("./Rcppbench")'
+g++ -std=gnu++20 -I"/users/mv00622/R/4.6.2/lib64/R/include" -DNDEBUG  -I'/tmp/RtmpHtSGdh/cpp4r-regression-362f1a678b3a77/current/cpp4r/include' -I/users/mv00622/r-toolchain/include    -fpic  -g -O2   -c benchmarks.cpp -o benchmarks.o
+g++ -std=gnu++20 -I"/users/mv00622/R/4.6.2/lib64/R/include" -DNDEBUG  -I'/tmp/RtmpHtSGdh/cpp4r-regression-362f1a678b3a77/current/cpp4r/include' -I/users/mv00622/r-toolchain/include    -fpic  -g -O2   -c cpp4r.cpp -o cpp4r.o
+g++ -std=gnu++20 -shared -L/users/mv00622/R/4.6.2/lib64/R/lib -L/users/mv00622/r-toolchain/lib -Wl,-rpath,/users/mv00622/r-toolchain/lib -o cpp4rbench.so benchmarks.o cpp4r.o -L/users/mv00622/R/4.6.2/lib64/R/lib -lR
+No man pages found in package  ‘cpp4rbench’ 
+g++ -std=gnu++20 -I"/users/mv00622/R/4.6.2/lib64/R/include" -DNDEBUG  -I'/tmp/RtmpHtSGdh/cpp4r-regression-362f1a678b3a77/cran/cpp4r/include' -I/users/mv00622/r-toolchain/include    -fpic  -g -O2   -c benchmarks.cpp -o benchmarks.o
+g++ -std=gnu++20 -I"/users/mv00622/R/4.6.2/lib64/R/include" -DNDEBUG  -I'/tmp/RtmpHtSGdh/cpp4r-regression-362f1a678b3a77/cran/cpp4r/include' -I/users/mv00622/r-toolchain/include    -fpic  -g -O2   -c cpp4r.cpp -o cpp4r.o
+g++ -std=gnu++20 -shared -L/users/mv00622/R/4.6.2/lib64/R/lib -L/users/mv00622/r-toolchain/lib -Wl,-rpath,/users/mv00622/r-toolchain/lib -o cpp4rbench.so benchmarks.o cpp4r.o -L/users/mv00622/R/4.6.2/lib64/R/lib -lR
+No man pages found in package  ‘cpp4rbench’ 
+g++ -std=gnu++20 -I"/users/mv00622/R/4.6.2/lib64/R/include" -DNDEBUG  -I'/users/mv00622/R/library/cpp11/include' -I/users/mv00622/r-toolchain/include    -fpic  -g -O2   -c benchmarks.cpp -o benchmarks.o
+g++ -std=gnu++20 -I"/users/mv00622/R/4.6.2/lib64/R/include" -DNDEBUG  -I'/users/mv00622/R/library/cpp11/include' -I/users/mv00622/r-toolchain/include    -fpic  -g -O2   -c cpp11.cpp -o cpp11.o
+g++ -std=gnu++20 -shared -L/users/mv00622/R/4.6.2/lib64/R/lib -L/users/mv00622/r-toolchain/lib -Wl,-rpath,/users/mv00622/r-toolchain/lib -o cpp11bench.so benchmarks.o cpp11.o -L/users/mv00622/R/4.6.2/lib64/R/lib -lR
+No man pages found in package  ‘cpp11bench’ 
+g++ -std=gnu++20 -I"/users/mv00622/R/4.6.2/lib64/R/include" -DNDEBUG  -I'/users/mv00622/R/library/Rcpp/include' -I/users/mv00622/r-toolchain/include    -fpic  -g -O2   -c RcppExports.cpp -o RcppExports.o
+g++ -std=gnu++20 -I"/users/mv00622/R/4.6.2/lib64/R/include" -DNDEBUG  -I'/users/mv00622/R/library/Rcpp/include' -I/users/mv00622/r-toolchain/include    -fpic  -g -O2   -c benchmarks.cpp -o benchmarks.o
+g++ -std=gnu++20 -shared -L/users/mv00622/R/4.6.2/lib64/R/lib -L/users/mv00622/r-toolchain/lib -Wl,-rpath,/users/mv00622/r-toolchain/lib -o Rcppbench.so RcppExports.o benchmarks.o -L/users/mv00622/R/4.6.2/lib64/R/lib -lR
+No man pages found in package  ‘Rcppbench’ 

@@ -49,6 +49,12 @@ per call. Matrix sums use a local accumulator. These are end-to-end comparisons
 of the chosen implementations, not proof that a library is universally faster
 or that its API operations cost the same.
 
+`sum_double_altrep_regions` separately measures cpp4r's opt-in region API on
+fresh compact double sequences. Older cpp4r releases without that API fall back
+to ordinary vector iteration; cpp11 and Rcpp use their existing iterator kernels.
+Thus this comparison uses different APIs and does not replace
+`sum_double_altrep`, which measures ordinary iteration for every library.
+
 Each run writes one new `regression/benchmark-*.rds`. Filter `measurement`
 to `timing` for five matched rounds per workload by default.
 Each round times one complete call from each implementation in sequence, never

@@ -30,6 +30,16 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// sum_dbl_regions_
+double sum_dbl_regions_(NumericVector x);
+RcppExport SEXP _Rcppbench_sum_dbl_regions_(SEXP xSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::traits::input_parameter< NumericVector >::type x(xSEXP);
+    rcpp_result_gen = Rcpp::wrap(sum_dbl_regions_(x));
+    return rcpp_result_gen;
+END_RCPP
+}
 // sum_int_for_
 double sum_int_for_(IntegerVector x);
 RcppExport SEXP _Rcppbench_sum_int_for_(SEXP xSEXP) {
@@ -310,6 +320,7 @@ END_RCPP
 static const R_CallMethodDef CallEntries[] = {
     {"_Rcppbench_sum_dbl_for_", (DL_FUNC) &_Rcppbench_sum_dbl_for_, 1},
     {"_Rcppbench_sum_dbl_foreach_", (DL_FUNC) &_Rcppbench_sum_dbl_foreach_, 1},
+    {"_Rcppbench_sum_dbl_regions_", (DL_FUNC) &_Rcppbench_sum_dbl_regions_, 1},
     {"_Rcppbench_sum_int_for_", (DL_FUNC) &_Rcppbench_sum_int_for_, 1},
     {"_Rcppbench_sum_int_foreach_", (DL_FUNC) &_Rcppbench_sum_int_foreach_, 1},
     {"_Rcppbench_add_vec_for_", (DL_FUNC) &_Rcppbench_add_vec_for_, 2},
